@@ -3,14 +3,14 @@ window.BLUEPRINT = {
   id: 'vi-vilonot-orders',
   name: 'וי וילונות · הזמנות',
   purpose: 'כל ההזמנות, הלקוחות והספקים במקום אחד: מה הרווחת על כל הזמנה, מי עוד חייב לך, וכמה אתה חייב לכל ספק.',
-  owner: 'בני',
+  owner: '',
   style: 'clean-pro',
   styleOptions: ['clean-pro', 'bold-dark', 'soft-air'],
   brand: { accent: '#C9A04E', logo: 'icon.svg' },
   cover: '',
 
   roles: [
-    { id: 'owner', label: 'בני, בעל העסק', can: 'רואה ועורך הכל: הזמנות, לקוחות, ספקים, רווחים ותשלומים' }
+    { id: 'owner', label: 'בעל העסק', can: 'רואה ועורך הכל: הזמנות, לקוחות, ספקים, רווחים ותשלומים' }
   ],
 
   tables: [

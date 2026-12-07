@@ -88,7 +88,7 @@
       if (!o) return;
       const cost = costOf(o), profit = num(o.price) - cost, left = leftOf(o);
       const c = custOf(o);
-      const msg = `שלום ${c ? c.name : ''}, כאן בני מוי וילונות.\nסיכום ההזמנה: ${o.what}\nסה״כ: ${m$(o.price)}\nשולם: ${m$(o.paid)}\nנשאר לתשלום: ${m$(left)}\nתודה!`;
+      const msg = `שלום ${c ? c.name : ''}, כאן וי וילונות.\nסיכום ההזמנה: ${o.what}\nסה״כ: ${m$(o.price)}\nשולם: ${m$(o.paid)}\nנשאר לתשלום: ${m$(left)}\nתודה!`;
       const lateBy = ['בתפירה', 'מוכן להתקנה'].includes(o.status) ? daysAgo(when(o, 'orderDate')) : 0;
       anchor.after(card(`<h3>הכסף בהזמנה</h3>
         ${line('מחיר ללקוח', m$(o.price))}
