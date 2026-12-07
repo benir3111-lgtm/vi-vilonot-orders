@@ -21,7 +21,7 @@ window.BLUEPRINT = {
       fields: [
         { id: 'customer', label: 'לקוח', type: 'relation', table: 'customers', required: true },
         { id: 'what', label: 'מה מזמינים', type: 'text', required: true },
-        { id: 'fabric', label: 'סוג בד', type: 'select', options: ['קרפ', 'לוניטה', 'פשתן', 'רומאי', 'זברה', 'גלילה', 'אחר'] },
+        { id: 'fabric', label: 'סוג בד', type: 'select', options: ['קרפ', 'פשתן', 'רומאי', 'זברה', 'גלילה', 'אחר'] },
         { id: 'status', label: 'שלב', type: 'status', options: [
           { v: 'לקוח חדש', color: 'red' },
           { v: 'ביקור מדידה', color: 'orange' },
@@ -124,7 +124,7 @@ window.BLUEPRINT = {
       { id: 'c8', name: 'נחמה רכס', phone: '052-6410098', area: 'רכסים', source: 'האתר' }
     ],
     suppliers: [
-      { id: 's1', name: 'פאדי', supplies: 'בדים: קרפ, לוניטה, פשתן' },
+      { id: 's1', name: 'פאדי', supplies: 'בדים: קרפ ופשתן' },
       { id: 's2', name: 'אלי', supplies: 'בדים ותפירה' },
       { id: 's3', name: 'דקוליין', supplies: 'מסילות ומוטות' },
       { id: 's4', name: 'דקורית', supplies: 'גלילה, רומאי וזברה' }
@@ -132,7 +132,7 @@ window.BLUEPRINT = {
     orders: [
       { id: 'o1', customer: 'c1', what: 'קרפ לסלון ו-2 חדרי שינה', fabric: 'קרפ', status: 'בתפירה', orderDate: '-24d', install: '+2d 10:00', price: 3490, paid: 1500, payMethod: 'העברה', notes: 'סלון 3.20 על 2.60. חדרים 1.80 על 2.40' },
       { id: 'o2', customer: 'c2', what: 'זברה ל-4 חלונות', fabric: 'זברה', status: 'מוכן להתקנה', orderDate: '-5d', install: 'today 16:00', price: 2230, paid: 800, payMethod: 'ביט' },
-      { id: 'o3', customer: 'c3', what: 'לוניטה לפינת אוכל', fabric: 'לוניטה', status: 'הצעת מחיר', orderDate: '-3d', visit: '-2d 18:00', price: 1720 },
+      { id: 'o3', customer: 'c3', what: 'פשתן לפינת אוכל', fabric: 'פשתן', status: 'הצעת מחיר', orderDate: '-3d', visit: '-2d 18:00', price: 1720 },
       { id: 'o4', customer: 'c4', what: 'רומאי למטבח וגלילה לחדר ילדים', fabric: 'רומאי', status: 'הותקן, מחכה לתשלום', orderDate: '-30d', install: '-3d 11:00', price: 1290, paid: 500, payMethod: 'מזומן' },
       { id: 'o5', customer: 'c5', what: 'וילון לסלון', status: 'לקוח חדש', orderDate: 'today' },
       { id: 'o6', customer: 'c6', what: 'קרפ לכל הבית', fabric: 'קרפ', status: 'ביקור מדידה', orderDate: '-1d', visit: '+1d 19:30' },
