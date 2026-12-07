@@ -23,7 +23,7 @@ window.BLUEPRINT = {
         { id: 'what', label: 'מה מזמינים', type: 'text', required: true },
         { id: 'fabric', label: 'סוג בד', type: 'select', options: ['קרפ', 'לוניטה', 'פשתן', 'רומאי', 'זברה', 'גלילה', 'אחר'] },
         { id: 'status', label: 'שלב', type: 'status', options: [
-          { v: 'ליד חדש', color: 'red' },
+          { v: 'לקוח חדש', color: 'red' },
           { v: 'ביקור מדידה', color: 'orange' },
           { v: 'הצעת מחיר', color: 'yellow' },
           { v: 'בתפירה', color: 'blue' },
@@ -91,13 +91,13 @@ window.BLUEPRINT = {
 
   dashboard: {
     kpis: [
-      { label: 'לידים חדשים', table: 'orders', count: { status: 'ליד חדש' } },
+      { label: 'לקוחות חדשים', table: 'orders', count: { status: 'לקוח חדש' } },
       { label: 'בתפירה', table: 'orders', count: { status: 'בתפירה' } },
       { label: 'מחכים לתשלום', table: 'orders', count: { status: 'הותקן, מחכה לתשלום' } },
       { label: 'הזמנות פתוחות', table: 'orders', count: { status: ['ביקור מדידה', 'הצעת מחיר', 'בתפירה', 'מוכן להתקנה'] } }
     ],
     upcoming: { table: 'orders', field: 'install', days: 7 },
-    focus: { table: 'orders', where: { status: ['ליד חדש', 'הצעת מחיר'] }, label: 'מחכים לתשובה ממך' }
+    focus: { table: 'orders', where: { status: ['לקוח חדש', 'הצעת מחיר'] }, label: 'מחכים לתשובה ממך' }
   },
 
   automations: [
@@ -134,7 +134,7 @@ window.BLUEPRINT = {
       { id: 'o2', customer: 'c2', what: 'זברה ל-4 חלונות', fabric: 'זברה', status: 'מוכן להתקנה', orderDate: '-5d', install: 'today 16:00', price: 2230, paid: 800, payMethod: 'ביט' },
       { id: 'o3', customer: 'c3', what: 'לוניטה לפינת אוכל', fabric: 'לוניטה', status: 'הצעת מחיר', orderDate: '-3d', visit: '-2d 18:00', price: 1720 },
       { id: 'o4', customer: 'c4', what: 'רומאי למטבח וגלילה לחדר ילדים', fabric: 'רומאי', status: 'הותקן, מחכה לתשלום', orderDate: '-30d', install: '-3d 11:00', price: 1290, paid: 500, payMethod: 'מזומן' },
-      { id: 'o5', customer: 'c5', what: 'וילון לסלון', status: 'ליד חדש', orderDate: 'today' },
+      { id: 'o5', customer: 'c5', what: 'וילון לסלון', status: 'לקוח חדש', orderDate: 'today' },
       { id: 'o6', customer: 'c6', what: 'קרפ לכל הבית', fabric: 'קרפ', status: 'ביקור מדידה', orderDate: '-1d', visit: '+1d 19:30' },
       { id: 'o7', customer: 'c7', what: 'פשתן לאולם, 6 חלונות', fabric: 'פשתן', status: 'שולם', orderDate: '-40d', install: '-18d 09:00', price: 6498, paid: 6498, payMethod: 'העברה' },
       { id: 'o8', customer: 'c8', what: 'קרפ לחדר שינה', fabric: 'קרפ', status: 'שולם', orderDate: '-4d', install: '-1d 12:00', price: 1384, paid: 1384, payMethod: 'מזומן' }
