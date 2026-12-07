@@ -1,4 +1,4 @@
-// התוספות של וי וילונות: רווח לכל הזמנה, חוב לכל ספק, סיכום חודשי, התראת 21 יום והודעת וואטסאפ עם יתרה.
+// התוספות של וי וילונות: שליחת הצעת מחיר ואישור הזמנה ללקוח, רווח לכל הזמנה, חוב לכל ספק, סיכום חודשי, התראת 21 יום והודעת וואטסאפ עם יתרה.
 (function () {
   'use strict';
   const h = LazyApp.helpers;
@@ -94,6 +94,60 @@
   function card(html, cls) { const d = document.createElement('section'); d.className = 'card set vi-extra ' + (cls || ''); d.innerHTML = html; return d; }
   const line = (label, value, style) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0"><span>${label}</span><b class="ltr" style="${style || ''}">${value}</b></div>`;
 
+  // הודעה מסודרת ללקוח: הצעת מחיר או אישור הזמנה, בוואטסאפ או במייל
+  const fmtDay = v => { const d = new Date(v); return isNaN(d) ? '' : d.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric' }); };
+  const fmtTime = v => /T\d\d:\d\d|\s\d\d:\d\d/.test(String(v || '')) ? ' בשעה ' + new Date(v).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : '';
+  function customerMsg(kind, o, c) {
+    const L = [`שלום ${c && c.name ? c.name : ''},`.replace(' ,', ','), 'כאן וי וילונות.'];
+    const price = num(o.price), paid = num(o.paid), left = leftOf(o);
+    if (kind === 'quote') {
+      L.push('תודה שפנית אלינו. הנה הצעת המחיר שלך:', '', '*הצעת מחיר*', `מה: ${o.what || ''}`);
+      if (o.fabric) L.push(`סוג בד: ${o.fabric}`);
+      if (price) L.push(`מחיר: ${m$(price)}`);
+      L.push('', 'כדי לאשר את ההזמנה, אפשר פשוט להשיב להודעה הזו.');
+    } else {
+      L.push('ההזמנה שלך התקבלה. תודה שבחרת בנו!', '', '*אישור הזמנה*', `מה: ${o.what || ''}`);
+      if (o.fabric) L.push(`סוג בד: ${o.fabric}`);
+      if (o.orderDate) L.push(`תאריך ההזמנה: ${fmtDay(o.orderDate)}`);
+      L.push(o.install ? `התקנה: ${fmtDay(o.install)}${fmtTime(o.install)}` : 'מועד ההתקנה: נתאם איתך בהמשך');
+      if (price) { L.push('', `סה״כ: ${m$(price)}`); if (paid) L.push(`שולם: ${m$(paid)}`); L.push(`נשאר לתשלום: ${m$(left)}`); }
+    }
+    L.push('', 'לכל שאלה, אנחנו כאן.', 'וי וילונות');
+    return L.join('\n');
+  }
+  const waLink = (c, text) => `https://wa.me/${c && c.phone ? intl(c.phone) : ''}?text=${encodeURIComponent(text)}`;
+  const mailLink = (c, kind, o, text) => `mailto:${c && c.email ? encodeURIComponent(c.email) : ''}?subject=${encodeURIComponent((kind === 'quote' ? 'הצעת מחיר' : 'אישור הזמנה') + ' – וי וילונות' + (o.what ? ' – ' + o.what : ''))}&body=${encodeURIComponent(text.replace(/\*/g, '').replace(/\n/g, '\r\n'))}`;
+  function sendCard(o, c) {
+    const kind = confirmed(o) || o.status === 'שולם' ? 'order' : 'quote';
+    const el = card('', 'vi-send');
+    el.dataset.order = o.id;
+    paintSend(el, o, c, kind);
+    return el;
+  }
+  function paintSend(el, o, c, kind) {
+    const text = customerMsg(kind, o, c);
+    const tab = (k, label) => `<button type="button" class="chip-btn" data-vi-kind="${k}" aria-pressed="${k === kind}" style="${k === kind ? 'background:var(--accent);color:#fff;border-color:var(--accent)' : ''}">${label}</button>`;
+    const warn = [];
+    if (kind === 'quote' && !num(o.price)) warn.push('עוד לא הכנסת מחיר להזמנה.');
+    if (!c || !c.phone) warn.push('ללקוח אין טלפון. וואטסאפ ייפתח, ותבחר לבד למי לשלוח.');
+    if (!c || !c.email) warn.push('ללקוח אין מייל. אפשר להוסיף אותו בכרטיס הלקוח.');
+    el.innerHTML = `<h3>שליחה ללקוח</h3>
+      <div class="btn-row" style="margin:0 0 10px;flex-wrap:wrap">${tab('quote', 'הצעת מחיר')}${tab('order', 'אישור הזמנה')}</div>
+      <div style="white-space:pre-wrap;background:var(--surface-2,#F4F2EE);border-radius:12px;padding:12px 14px;font-size:15px;line-height:1.6">${h.esc(text).replace(/\*(.+?)\*/g, '<b>$1</b>')}</div>
+      ${warn.length ? `<p class="muted" style="margin:8px 0 0;font-size:14px">${warn.map(h.esc).join('<br>')}</p>` : ''}
+      <div class="btn-row" style="margin:12px 0 0;flex-wrap:wrap">
+        <a class="btn btn--primary btn--sm" target="_blank" rel="noopener" href="${h.esc(waLink(c, text))}">${h.icon('chat')}שליחה בוואטסאפ</a>
+        <a class="btn btn--ghost btn--sm" href="${h.esc(mailLink(c, kind, o, text))}">${h.icon('mail')}שליחה במייל</a>
+      </div>`;
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-vi-kind]');
+    if (!b) return;
+    const el = b.closest('.vi-send');
+    const o = rows('orders').find(x => x.id === el.dataset.order);
+    if (o) paintSend(el, o, custOf(o), b.dataset.viKind);
+  });
+
   function enhance() {
     const app = document.querySelector('#app .app');
     if (!app || app.querySelector('.vi-extra')) return;
@@ -108,7 +162,7 @@
       const c = custOf(o);
       const msg = `שלום ${c ? c.name : ''}, כאן וי וילונות.\nסיכום ההזמנה: ${o.what}\nסה״כ: ${m$(o.price)}\nשולם: ${m$(o.paid)}\nנשאר לתשלום: ${m$(left)}\nתודה!`;
       const lateBy = ['בתפירה', 'מוכן להתקנה'].includes(o.status) ? daysAgo(when(o, 'orderDate')) : 0;
-      anchor.after(card(`<h3>הכסף בהזמנה</h3>
+      const moneyCard = card(`<h3>הכסף בהזמנה</h3>
         ${line('מחיר ללקוח', m$(o.price))}
         ${line('קניות מספקים', m$(cost))}
         ${line('רווח', m$(profit), `color:var(--c-${profit >= 0 ? 'green' : 'red'});font-size:20px`)}
@@ -118,7 +172,9 @@
           <a class="btn btn--ghost btn--sm" href="#/t/purchases/new?order=${encodeURIComponent(o.id)}">${h.icon('plus')}קנייה מספק</a>
           ${confirmed(o) && left > 0 && c && c.phone ? `<a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="https://wa.me/${intl(c.phone)}?text=${encodeURIComponent(msg)}">${h.icon('chat')}שליחת יתרה בוואטסאפ</a>` : ''}
           ${confirmed(o) && left > 0 ? `<button class="btn btn--primary btn--sm" data-vi-paid="${h.esc(o.id)}">${h.icon('check')}הלקוח שילם הכל</button>` : ''}
-        </div>`));
+        </div>`);
+      anchor.after(moneyCard);
+      anchor.after(sendCard(o, c));
     }
 
     // כרטיס ספק: כמה קנית, כמה שילמת, כמה נשאר

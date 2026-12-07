@@ -47,6 +47,7 @@ window.BLUEPRINT = {
       fields: [
         { id: 'name', label: 'שם', type: 'text', required: true },
         { id: 'phone', label: 'טלפון', type: 'phone' },
+        { id: 'email', label: 'מייל', type: 'email' },
         { id: 'area', label: 'אזור', type: 'text' },
         { id: 'address', label: 'כתובת', type: 'text' },
         { id: 'source', label: 'הגיע מ', type: 'select', options: ['וואטסאפ', 'האתר', 'המלצה', 'לקוח חוזר', 'פייסבוק או אינסטגרם', 'אחר'] },
@@ -107,6 +108,7 @@ window.BLUEPRINT = {
     { label: 'רשימת מי עוד לא שילם, עם כמה נשאר', status: 'פעיל' },
     { label: 'התראה על הזמנה שעוברת 21 ימי הספקה', status: 'פעיל' },
     { label: 'הודעת וואטסאפ מוכנה ללקוח עם הסכום שנשאר לשלם', status: 'פעיל' },
+    { label: 'הצעת מחיר ואישור הזמנה מסודרים ללקוח, בוואטסאפ או במייל', status: 'פעיל' },
     { label: 'יומן ביקורים והתקנות של השבוע', status: 'פעיל' }
   ],
 
