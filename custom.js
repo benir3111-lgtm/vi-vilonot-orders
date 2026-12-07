@@ -5,6 +5,24 @@
   const CONFIRMED = ['בתפירה', 'מוכן להתקנה', 'הותקן, מחכה לתשלום', 'שולם'];
   const LATE_DAYS = 21;
   const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+  // חודש עברי: חודש לועזי נופל על שני חודשים עבריים, למשל "כסלו–טבת"
+  const hebFmt = o => new Intl.DateTimeFormat('he-IL-u-ca-hebrew', o);
+  function hebMonths(y, m) {
+    const a = hebFmt({ month: 'long' }).format(new Date(y, m, 1));
+    const b = hebFmt({ month: 'long' }).format(new Date(y, m + 1, 0));
+    return a === b ? a : `${a}–${b}`;
+  }
+  function hebNum(n) {
+    if (n === 15) return 'ט״ו';
+    if (n === 16) return 'ט״ז';
+    const tens = ['', 'י', 'כ', 'ל'][Math.floor(n / 10)], ones = ['', 'א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט'][n % 10];
+    const s = tens + ones;
+    return s.length > 1 ? s.slice(0, -1) + '״' + s.slice(-1) : s + '׳';
+  }
+  function hebDate(d) {
+    const day = +hebFmt({ day: 'numeric' }).format(d).replace(/\D/g, '');
+    return `${hebNum(day)} ב${hebFmt({ month: 'long' }).format(d)}`;
+  }
 
   const rows = id => h.rows[id] || [];
   const num = v => +v || 0;
@@ -45,7 +63,7 @@
     return `${h.top('כסף', 'רווחים, מי חייב לך ולמי אתה חייב')}
       <div class="chips" style="align-items:center">
         <a class="chip-btn" href="#/x/money?m=${off - 1}" aria-label="חודש קודם">${h.icon('back')}</a>
-        <b style="flex:1;text-align:center;font-size:18px">${MONTHS[m]} ${y}</b>
+        <b style="flex:1;text-align:center;font-size:18px">${MONTHS[m]} ${y}<br><small class="muted" style="font-size:15px;font-weight:500">${hebMonths(y, m)}</small></b>
         ${off < 0 ? `<a class="chip-btn" href="#/x/money?m=${off + 1}" aria-label="חודש הבא" style="transform:scaleX(-1)">${h.icon('back')}</a>` : '<span style="width:48px"></span>'}
       </div>
       <div class="kpis">
@@ -67,7 +85,7 @@
 
       <section class="section"><div class="section__head"><h2>12 החודשים האחרונים</h2></div>
         <div class="list">${history.map(r => `<a class="item" href="#/x/money?m=${-history.indexOf(r)}">
-          <span class="item__main"><b>${MONTHS[r.d.getMonth()]} ${r.d.getFullYear()}</b><small>${r.orders.length} הזמנות · מכירות <span class="ltr">${h.esc(m$(r.sales))}</span></small></span>
+          <span class="item__main"><b>${MONTHS[r.d.getMonth()]} ${r.d.getFullYear()} · ${hebMonths(r.d.getFullYear(), r.d.getMonth())}</b><small>${r.orders.length} הזמנות · מכירות <span class="ltr">${h.esc(m$(r.sales))}</span></small></span>
           <span class="item__end"><span class="money ltr">${h.esc(m$(r.profit))}</span><small>רווח</small></span></a>`).join('')}</div></section>
       <p class="muted" style="padding:0 20px 120px">החודש נקבע לפי תאריך ההזמנה. נספרות רק הזמנות שאושרו (מתפירה והלאה). הרווח הוא מחיר ללקוח פחות כל הקניות שרשומות על ההזמנה.</p>`;
   });
@@ -125,6 +143,8 @@
 
     // מסך הבית: התראה על הזמנות שעוברות 21 יום, ורווח החודש
     if (!parts.length) {
+      const gp = app.querySelector('.greet p');
+      if (gp && !gp.dataset.heb) { gp.dataset.heb = '1'; gp.textContent += ' · ' + hebDate(new Date()); }
       const kpis = app.querySelector('.kpis');
       if (!kpis) return;
       const now = new Date(); const s = monthStats(now.getFullYear(), now.getMonth());
