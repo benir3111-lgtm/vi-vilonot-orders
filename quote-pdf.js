@@ -74,7 +74,6 @@
       y += 22;
       ctx.fillStyle = C.line; ctx.fillRect(M, y, W - 2 * M, 2);
     };
-    row('מה', [o.what || '']);
     if (o.fabric) row('סוג בד', [o.fabric]);
     const sizes = V.sizeLines(o);
     if (sizes.length) row('מידות', sizes.map(s => `• ${s}`));

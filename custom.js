@@ -75,7 +75,7 @@
 
       <section class="section"><div class="section__head"><h2>לקוחות שעוד חייבים לך · <span class="ltr">${m$(sum(owed, leftOf))}</span></h2></div>
         <div class="list">${owed.length ? owed.map(o => { const c = custOf(o); return `<a class="item" href="#/t/orders/${h.esc(o.id)}">
-          <span class="item__main"><b>${h.esc(c ? c.name : o.what)}</b><small>${h.esc(o.what)} · ${h.esc(o.status)}</small></span>
+          <span class="item__main"><b>${h.esc(c ? c.name : '')}</b><small>${o.fabric ? h.esc(o.fabric) + ' · ' : ''}${h.esc(o.status)}</small></span>
           <span class="item__end"><span class="money ltr">${h.esc(m$(leftOf(o)))}</span><small>מתוך <span class="ltr">${h.esc(m$(o.price))}</span></small></span></a>`; }).join('') : '<div class="empty"><b>כולם שילמו</b>אין לקוח שחייב לך כסף.</div>'}</div></section>
 
       <section class="section"><div class="section__head"><h2>כמה אתה חייב לספקים · <span class="ltr">${m$(sum(sups, x => Math.max(0, x.owe)))}</span></h2><a href="#/t/supplierPayments/new">+ תשלום</a></div>
@@ -104,14 +104,14 @@
     const sizes = sizeLines(o).map(s => `• ${s}`);
     const terms = window.ViQuote ? ViQuote.termLines() : [];
     if (kind === 'quote') {
-      L.push('תודה שפנית אלינו. הנה הצעת המחיר שלך:', '', '*הצעת מחיר*', `מה: ${o.what || ''}`);
+      L.push('תודה שפנית אלינו. הנה הצעת המחיר שלך:', '', '*הצעת מחיר*');
       if (o.fabric) L.push(`סוג בד: ${o.fabric}`);
       if (sizes.length) L.push('מידות:', ...sizes);
       if (price) L.push(`מחיר: ${m$(price)}`);
       if (terms.length) L.push('', '*תנאים*', ...terms);
       L.push('', 'כדי לאשר את ההזמנה, אפשר פשוט להשיב להודעה הזו.');
     } else {
-      L.push('ההזמנה שלך התקבלה. תודה שבחרת בנו!', '', '*אישור הזמנה*', `מה: ${o.what || ''}`);
+      L.push('ההזמנה שלך התקבלה. תודה שבחרת בנו!', '', '*אישור הזמנה*');
       if (o.fabric) L.push(`סוג בד: ${o.fabric}`);
       if (sizes.length) L.push('מידות:', ...sizes);
       if (o.orderDate) L.push(`תאריך ההזמנה: ${fmtDay(o.orderDate)}`);
@@ -122,7 +122,7 @@
     return L.join('\n');
   }
   const waLink = (c, text) => `https://wa.me/${c && c.phone ? intl(c.phone) : ''}?text=${encodeURIComponent(text)}`;
-  const mailLink = (c, kind, o, text) => `mailto:${c && c.email ? encodeURIComponent(c.email) : ''}?subject=${encodeURIComponent((kind === 'quote' ? 'הצעת מחיר' : 'אישור הזמנה') + ' – וי וילונות' + (o.what ? ' – ' + o.what : ''))}&body=${encodeURIComponent(text.replace(/\*/g, '').replace(/\n/g, '\r\n'))}`;
+  const mailLink = (c, kind, o, text) => `mailto:${c && c.email ? encodeURIComponent(c.email) : ''}?subject=${encodeURIComponent((kind === 'quote' ? 'הצעת מחיר' : 'אישור הזמנה') + ' – וי וילונות')}&body=${encodeURIComponent(text.replace(/\*/g, '').replace(/\n/g, '\r\n'))}`;
   function sendCard(o, c) {
     const kind = confirmed(o) || o.status === 'שולם' ? 'order' : 'quote';
     const el = card('', 'vi-send');
@@ -179,7 +179,7 @@
       if (!o) return;
       const cost = costOf(o), profit = num(o.price) - cost, left = leftOf(o);
       const c = custOf(o);
-      const msg = `שלום ${c ? c.name : ''}, כאן וי וילונות.\nסיכום ההזמנה: ${o.what}\nסה״כ: ${m$(o.price)}\nשולם: ${m$(o.paid)}\nנשאר לתשלום: ${m$(left)}\nתודה!`;
+      const msg = `שלום ${c ? c.name : ''}, כאן וי וילונות.\nסה״כ: ${m$(o.price)}\nשולם: ${m$(o.paid)}\nנשאר לתשלום: ${m$(left)}\nתודה!`;
       const lateBy = ['בתפירה', 'מוכן להתקנה'].includes(o.status) ? daysAgo(when(o, 'orderDate')) : 0;
       const moneyCard = card(`<h3>הכסף בהזמנה</h3>
         ${line('מחיר ללקוח', m$(o.price))}

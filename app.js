@@ -201,7 +201,7 @@
   }
 
   // ---------- תצוגת ערכים ----------
-  const titleOf = (t, r) => (r && r[t.title]) || '(ללא שם)';
+  const titleOf = (t, r) => { const f = F(t, t.title); const v = r && r[t.title]; return (f && f.type === 'relation' && v ? display(t, f, v) : v) || '(ללא שם)'; };
   function display(t, f, v) {
     if (v === '' || v == null) return '';
     switch (f.type) {
