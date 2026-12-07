@@ -675,7 +675,19 @@
     m.rel = 'manifest';
     m.href = 'manifest.webmanifest';
     document.head.append(m);
-    if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+    if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      // עדכון אוטומטי: בכל חזרה לאפליקציה בודקים אם יש גרסה חדשה, ואם כן טוענים אותה מחדש.
+      // באמצע מילוי טופס לא מרעננים, אלא רק אחרי שעוברים מסך.
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      const onForm = () => /\/(new|edit)(\?|$)/.test(location.hash);
+      const reload = () => { if (onForm()) window.addEventListener('hashchange', () => location.reload(), { once: true }); else location.reload(); };
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) reload(); });
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
+        const check = () => reg.update().catch(() => {});
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+        setInterval(check, 30 * 60 * 1000);
+      }).catch(() => {});
+    }
   }
   start();
 })();
