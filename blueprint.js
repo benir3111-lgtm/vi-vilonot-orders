@@ -21,6 +21,7 @@ window.BLUEPRINT = {
       fields: [
         { id: 'customer', label: 'לקוח', type: 'relation', table: 'customers', required: true },
         { id: 'what', label: 'מה מזמינים', type: 'text', required: true },
+        { id: 'sizes', label: 'מידות החלונות (שורה לכל חלון)', type: 'longtext' },
         { id: 'fabric', label: 'סוג בד', type: 'select', options: ['קרפ', 'פשתן', 'רומאי', 'זברה', 'גלילה', 'אחר'] },
         { id: 'status', label: 'שלב', type: 'status', options: [
           { v: 'לקוח חדש', color: 'red' },
@@ -38,7 +39,7 @@ window.BLUEPRINT = {
         { id: 'price', label: 'מחיר ללקוח', type: 'money' },
         { id: 'paid', label: 'הלקוח שילם עד עכשיו', type: 'money' },
         { id: 'payMethod', label: 'איך שילם', type: 'select', options: ['מזומן', 'העברה', 'ביט', 'צ׳ק', 'אשראי'] },
-        { id: 'notes', label: 'מידות והערות', type: 'longtext' }
+        { id: 'notes', label: 'הערות (רק בשבילך, לא נשלח ללקוח)', type: 'longtext' }
       ]
     },
     {
@@ -109,6 +110,7 @@ window.BLUEPRINT = {
     { label: 'התראה על הזמנה שעוברת 21 ימי הספקה', status: 'פעיל' },
     { label: 'הודעת וואטסאפ מוכנה ללקוח עם הסכום שנשאר לשלם', status: 'פעיל' },
     { label: 'הצעת מחיר ואישור הזמנה מסודרים ללקוח, בוואטסאפ או במייל', status: 'פעיל' },
+    { label: 'הצעת מחיר ואישור הזמנה כקובץ PDF עם הלוגו, המידות והתנאים שלך', status: 'פעיל' },
     { label: 'יומן ביקורים והתקנות של השבוע', status: 'פעיל' }
   ],
 
@@ -132,7 +134,7 @@ window.BLUEPRINT = {
       { id: 's4', name: 'דקורית', supplies: 'גלילה, רומאי וזברה' }
     ],
     orders: [
-      { id: 'o1', customer: 'c1', what: 'קרפ לסלון ו-2 חדרי שינה', fabric: 'קרפ', status: 'בתפירה', orderDate: '-24d', install: '+2d 10:00', price: 3490, paid: 1500, payMethod: 'העברה', notes: 'סלון 3.20 על 2.60. חדרים 1.80 על 2.40' },
+      { id: 'o1', customer: 'c1', what: 'קרפ לסלון ו-2 חדרי שינה', fabric: 'קרפ', status: 'בתפירה', orderDate: '-24d', install: '+2d 10:00', price: 3490, paid: 1500, payMethod: 'העברה', sizes: ['סלון: 3.20 על 2.60', 'חדר שינה: 1.80 על 2.40', 'חדר ילדים: 1.80 על 2.40'].join('\n') },
       { id: 'o2', customer: 'c2', what: 'זברה ל-4 חלונות', fabric: 'זברה', status: 'מוכן להתקנה', orderDate: '-5d', install: 'today 16:00', price: 2230, paid: 800, payMethod: 'ביט' },
       { id: 'o3', customer: 'c3', what: 'פשתן לפינת אוכל', fabric: 'פשתן', status: 'הצעת מחיר', orderDate: '-3d', visit: '-2d 18:00', price: 1720 },
       { id: 'o4', customer: 'c4', what: 'רומאי למטבח וגלילה לחדר ילדים', fabric: 'רומאי', status: 'הותקן, מחכה לתשלום', orderDate: '-30d', install: '-3d 11:00', price: 1290, paid: 500, payMethod: 'מזומן' },

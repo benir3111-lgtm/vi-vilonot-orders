@@ -97,17 +97,23 @@
   // הודעה מסודרת ללקוח: הצעת מחיר או אישור הזמנה, בוואטסאפ או במייל
   const fmtDay = v => { const d = new Date(v); return isNaN(d) ? '' : d.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric' }); };
   const fmtTime = v => /T\d\d:\d\d|\s\d\d:\d\d/.test(String(v || '')) ? ' בשעה ' + new Date(v).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : '';
+  const sizeLines = o => String(o.sizes || '').split('\n').map(s => s.trim()).filter(Boolean);
   function customerMsg(kind, o, c) {
     const L = [`שלום ${c && c.name ? c.name : ''},`.replace(' ,', ','), 'כאן וי וילונות.'];
     const price = num(o.price), paid = num(o.paid), left = leftOf(o);
+    const sizes = sizeLines(o).map(s => `• ${s}`);
+    const terms = window.ViQuote ? ViQuote.termLines() : [];
     if (kind === 'quote') {
       L.push('תודה שפנית אלינו. הנה הצעת המחיר שלך:', '', '*הצעת מחיר*', `מה: ${o.what || ''}`);
       if (o.fabric) L.push(`סוג בד: ${o.fabric}`);
+      if (sizes.length) L.push('מידות:', ...sizes);
       if (price) L.push(`מחיר: ${m$(price)}`);
+      if (terms.length) L.push('', '*תנאים*', ...terms);
       L.push('', 'כדי לאשר את ההזמנה, אפשר פשוט להשיב להודעה הזו.');
     } else {
       L.push('ההזמנה שלך התקבלה. תודה שבחרת בנו!', '', '*אישור הזמנה*', `מה: ${o.what || ''}`);
       if (o.fabric) L.push(`סוג בד: ${o.fabric}`);
+      if (sizes.length) L.push('מידות:', ...sizes);
       if (o.orderDate) L.push(`תאריך ההזמנה: ${fmtDay(o.orderDate)}`);
       L.push(o.install ? `התקנה: ${fmtDay(o.install)}${fmtTime(o.install)}` : 'מועד ההתקנה: נתאם איתך בהמשך');
       if (price) { L.push('', `סה״כ: ${m$(price)}`); if (paid) L.push(`שולם: ${m$(paid)}`); L.push(`נשאר לתשלום: ${m$(left)}`); }
@@ -138,8 +144,21 @@
       <div class="btn-row" style="margin:12px 0 0;flex-wrap:wrap">
         <a class="btn btn--primary btn--sm" target="_blank" rel="noopener" href="${h.esc(waLink(c, text))}">${h.icon('chat')}שליחה בוואטסאפ</a>
         <a class="btn btn--ghost btn--sm" href="${h.esc(mailLink(c, kind, o, text))}">${h.icon('mail')}שליחה במייל</a>
+        ${window.ViQuote ? `<button type="button" class="btn btn--ghost btn--sm" data-vi-pdf="${kind}">${h.icon('download')}קובץ PDF עם הלוגו</button>` : ''}
       </div>`;
   }
+  // לשימוש בקובץ ה-PDF
+  window.ViOrder = { sizeLines, fmtDay, fmtTime, hebDate, leftOf, custOf, money: m$ };
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-vi-pdf]');
+    if (!b || !window.ViQuote) return;
+    const o = rows('orders').find(x => x.id === b.closest('.vi-send').dataset.order);
+    if (!o) return;
+    b.disabled = true;
+    try { await ViQuote.sendPdf(b.dataset.viPdf, o, custOf(o)); }
+    catch (err) { if (err && err.name !== 'AbortError') h.toast('לא הצלחתי ליצור את הקובץ'); }
+    finally { b.disabled = false; }
+  });
   document.addEventListener('click', e => {
     const b = e.target.closest('[data-vi-kind]');
     if (!b) return;
