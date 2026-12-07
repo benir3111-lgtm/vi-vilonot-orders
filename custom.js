@@ -1,0 +1,163 @@
+// התוספות של וי וילונות: רווח לכל הזמנה, חוב לכל ספק, סיכום חודשי, התראת 21 יום והודעת וואטסאפ עם יתרה.
+(function () {
+  'use strict';
+  const h = LazyApp.helpers;
+  const CONFIRMED = ['בתפירה', 'מוכן להתקנה', 'הותקן, מחכה לתשלום', 'שולם'];
+  const LATE_DAYS = 21;
+  const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+
+  const rows = id => h.rows[id] || [];
+  const num = v => +v || 0;
+  const sum = (list, f) => list.reduce((a, r) => a + num(typeof f === 'function' ? f(r) : r[f]), 0);
+  const when = (r, f) => new Date(r[f] || r.created_at);
+  const sameMonth = (d, y, m) => d.getFullYear() === y && d.getMonth() === m;
+  const daysAgo = d => Math.floor((Date.now() - new Date(d).getTime()) / 864e5);
+  const intl = s => { let d = String(s || '').replace(/\D/g, ''); if (d.startsWith('972')) return d; if (d.startsWith('0')) d = d.slice(1); return '972' + d; };
+  const m$ = n => h.money(n) || '₪0';
+
+  const costOf = o => sum(rows('purchases').filter(p => p.order === o.id), 'amount');
+  const leftOf = o => Math.max(0, num(o.price) - num(o.paid));
+  const confirmed = o => CONFIRMED.includes(o.status);
+  const custOf = o => rows('customers').find(c => c.id === o.customer);
+  function supplierDebt(s) {
+    const bought = sum(rows('purchases').filter(p => p.supplier === s.id), 'amount');
+    const paid = sum(rows('supplierPayments').filter(p => p.supplier === s.id), 'amount');
+    return { bought, paid, owe: bought - paid };
+  }
+  function monthStats(y, m) {
+    const orders = rows('orders').filter(o => confirmed(o) && sameMonth(when(o, 'orderDate'), y, m));
+    const sales = sum(orders, 'price');
+    const cost = sum(orders, costOf);
+    return { orders, sales, cost, profit: sales - cost };
+  }
+  const late = () => rows('orders').filter(o => ['בתפירה', 'מוכן להתקנה'].includes(o.status) && daysAgo(when(o, 'orderDate')) > LATE_DAYS);
+
+  // ---------- מסך הכסף ----------
+  LazyApp.view('money', params => {
+    const off = Math.min(0, parseInt(params.get('m') || '0', 10) || 0);
+    const base = new Date(); base.setDate(1); base.setMonth(base.getMonth() + off);
+    const y = base.getFullYear(), m = base.getMonth();
+    const s = monthStats(y, m);
+    const owed = rows('orders').filter(o => confirmed(o) && leftOf(o) > 0).sort((a, b) => leftOf(b) - leftOf(a));
+    const sups = rows('suppliers').map(x => ({ x, ...supplierDebt(x) })).sort((a, b) => b.owe - a.owe);
+    const history = Array.from({ length: 12 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); return { d, ...monthStats(d.getFullYear(), d.getMonth()) }; });
+
+    return `${h.top('כסף', 'רווחים, מי חייב לך ולמי אתה חייב')}
+      <div class="chips" style="align-items:center">
+        <a class="chip-btn" href="#/x/money?m=${off - 1}" aria-label="חודש קודם">${h.icon('back')}</a>
+        <b style="flex:1;text-align:center;font-size:18px">${MONTHS[m]} ${y}</b>
+        ${off < 0 ? `<a class="chip-btn" href="#/x/money?m=${off + 1}" aria-label="חודש הבא" style="transform:scaleX(-1)">${h.icon('back')}</a>` : '<span style="width:48px"></span>'}
+      </div>
+      <div class="kpis">
+        <div class="kpi"><b class="ltr">${m$(s.profit)}</b><span>רווח החודש</span></div>
+        <div class="kpi"><b class="ltr" style="font-size:22px">${m$(s.sales)}</b><span>מכירות</span></div>
+        <div class="kpi"><b class="ltr" style="font-size:22px">${m$(s.cost)}</b><span>קניות מספקים</span></div>
+        <div class="kpi"><b style="font-size:22px">${s.orders.length}</b><span>הזמנות שנסגרו</span></div>
+      </div>
+
+      <section class="section"><div class="section__head"><h2>לקוחות שעוד חייבים לך · <span class="ltr">${m$(sum(owed, leftOf))}</span></h2></div>
+        <div class="list">${owed.length ? owed.map(o => { const c = custOf(o); return `<a class="item" href="#/t/orders/${h.esc(o.id)}">
+          <span class="item__main"><b>${h.esc(c ? c.name : o.what)}</b><small>${h.esc(o.what)} · ${h.esc(o.status)}</small></span>
+          <span class="item__end"><span class="money ltr">${h.esc(m$(leftOf(o)))}</span><small>מתוך <span class="ltr">${h.esc(m$(o.price))}</span></small></span></a>`; }).join('') : '<div class="empty"><b>כולם שילמו</b>אין לקוח שחייב לך כסף.</div>'}</div></section>
+
+      <section class="section"><div class="section__head"><h2>כמה אתה חייב לספקים · <span class="ltr">${m$(sum(sups, x => Math.max(0, x.owe)))}</span></h2><a href="#/t/supplierPayments/new">+ תשלום</a></div>
+        <div class="list">${sups.length ? sups.map(x => `<a class="item" href="#/t/suppliers/${h.esc(x.x.id)}">
+          <span class="item__main"><b>${h.esc(x.x.name)}</b><small>קנית <span class="ltr">${h.esc(m$(x.bought))}</span> · שילמת <span class="ltr">${h.esc(m$(x.paid))}</span></small></span>
+          <span class="item__end"><span class="money ltr" style="${x.owe > 0 ? 'color:var(--c-red)' : 'color:var(--c-green)'}">${h.esc(x.owe > 0 ? m$(x.owe) : x.owe < 0 ? 'זכות ' + m$(-x.owe) : 'מאוזן')}</span></span></a>`).join('') : '<div class="empty"><b>עוד אין ספקים</b>הוסף ספק כדי לעקוב אחרי מה שאתה חייב לו.</div>'}</div></section>
+
+      <section class="section"><div class="section__head"><h2>12 החודשים האחרונים</h2></div>
+        <div class="list">${history.map(r => `<a class="item" href="#/x/money?m=${-history.indexOf(r)}">
+          <span class="item__main"><b>${MONTHS[r.d.getMonth()]} ${r.d.getFullYear()}</b><small>${r.orders.length} הזמנות · מכירות <span class="ltr">${h.esc(m$(r.sales))}</span></small></span>
+          <span class="item__end"><span class="money ltr">${h.esc(m$(r.profit))}</span><small>רווח</small></span></a>`).join('')}</div></section>
+      <p class="muted" style="padding:0 20px 120px">החודש נקבע לפי תאריך ההזמנה. נספרות רק הזמנות שאושרו (מתפירה והלאה). הרווח הוא מחיר ללקוח פחות כל הקניות שרשומות על ההזמנה.</p>`;
+  });
+
+  // ---------- תוספות למסכים של המנוע ----------
+  function card(html, cls) { const d = document.createElement('section'); d.className = 'card set vi-extra ' + (cls || ''); d.innerHTML = html; return d; }
+  const line = (label, value, style) => `<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0"><span>${label}</span><b class="ltr" style="${style || ''}">${value}</b></div>`;
+
+  function enhance() {
+    const app = document.querySelector('#app .app');
+    if (!app || app.querySelector('.vi-extra')) return;
+    const parts = location.hash.replace(/^#\/?/, '').split('?')[0].split('/').filter(Boolean);
+    const anchor = app.querySelector('.actions');
+
+    // כרטיס הזמנה: רווח, יתרה, וואטסאפ עם הסכום, וכפתור "שילם הכל"
+    if (parts[0] === 't' && parts[1] === 'orders' && parts[2] && !parts[3] && anchor) {
+      const o = rows('orders').find(x => x.id === parts[2]);
+      if (!o) return;
+      const cost = costOf(o), profit = num(o.price) - cost, left = leftOf(o);
+      const c = custOf(o);
+      const msg = `שלום ${c ? c.name : ''}, כאן בני מוי וילונות.\nסיכום ההזמנה: ${o.what}\nסה״כ: ${m$(o.price)}\nשולם: ${m$(o.paid)}\nנשאר לתשלום: ${m$(left)}\nתודה!`;
+      const lateBy = ['בתפירה', 'מוכן להתקנה'].includes(o.status) ? daysAgo(when(o, 'orderDate')) : 0;
+      anchor.after(card(`<h3>הכסף בהזמנה</h3>
+        ${line('מחיר ללקוח', m$(o.price))}
+        ${line('קניות מספקים', m$(cost))}
+        ${line('רווח', m$(profit), `color:var(--c-${profit >= 0 ? 'green' : 'red'});font-size:20px`)}
+        ${num(o.price) ? line('נשאר לגבות', m$(left), left > 0 ? 'color:var(--c-red)' : '') : ''}
+        ${lateBy > LATE_DAYS ? `<p style="color:var(--c-red);margin:8px 0 0"><b>עברו ${lateBy} ימים מההזמנה.</b> הבטחת עד ${LATE_DAYS} ימי הספקה.</p>` : ''}
+        <div class="btn-row" style="margin:12px 0 0;flex-wrap:wrap">
+          <a class="btn btn--ghost btn--sm" href="#/t/purchases/new?order=${encodeURIComponent(o.id)}">${h.icon('plus')}קנייה מספק</a>
+          ${confirmed(o) && left > 0 && c && c.phone ? `<a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="https://wa.me/${intl(c.phone)}?text=${encodeURIComponent(msg)}">${h.icon('chat')}שליחת יתרה בוואטסאפ</a>` : ''}
+          ${confirmed(o) && left > 0 ? `<button class="btn btn--primary btn--sm" data-vi-paid="${h.esc(o.id)}">${h.icon('check')}הלקוח שילם הכל</button>` : ''}
+        </div>`));
+    }
+
+    // כרטיס ספק: כמה קנית, כמה שילמת, כמה נשאר
+    if (parts[0] === 't' && parts[1] === 'suppliers' && parts[2] && !parts[3] && anchor) {
+      const s = rows('suppliers').find(x => x.id === parts[2]);
+      if (!s) return;
+      const d = supplierDebt(s);
+      anchor.after(card(`<h3>החשבון עם ${h.esc(s.name)}</h3>
+        ${line('סך כל הקניות', m$(d.bought))}
+        ${line('שילמת לו', m$(d.paid))}
+        ${line(d.owe >= 0 ? 'אתה חייב לו' : 'יש לך אצלו זכות', m$(Math.abs(d.owe)), `color:var(--c-${d.owe > 0 ? 'red' : 'green'});font-size:20px`)}
+        <div class="btn-row" style="margin:12px 0 0"><a class="btn btn--primary btn--sm" href="#/t/supplierPayments/new?supplier=${encodeURIComponent(s.id)}">${h.icon('plus')}רישום תשלום</a></div>`));
+    }
+
+    // כרטיס לקוח: כמה קנה בסך הכל וכמה עוד חייב
+    if (parts[0] === 't' && parts[1] === 'customers' && parts[2] && !parts[3] && anchor) {
+      const list = rows('orders').filter(o => o.customer === parts[2] && confirmed(o));
+      if (!list.length) return;
+      const left = sum(list, leftOf);
+      anchor.after(card(`<h3>הלקוח במספרים</h3>${line('קנה בסך הכל', m$(sum(list, 'price')))}${line('עוד חייב', m$(left), left > 0 ? 'color:var(--c-red)' : 'color:var(--c-green)')}`));
+    }
+
+    // מסך הבית: התראה על הזמנות שעוברות 21 יום, ורווח החודש
+    if (!parts.length) {
+      const kpis = app.querySelector('.kpis');
+      if (!kpis) return;
+      const now = new Date(); const s = monthStats(now.getFullYear(), now.getMonth());
+      const lateList = late();
+      const wrap = document.createElement('div'); wrap.className = 'vi-extra';
+      wrap.innerHTML = `<a class="card set" href="#/x/money" style="display:flex;justify-content:space-between;align-items:center;text-decoration:none;color:inherit">
+          <span><small class="muted">רווח החודש</small><br><b class="ltr" style="font-size:28px;color:var(--accent)">${m$(s.profit)}</b></span>
+          <span class="muted" style="text-align:left">מכירות <span class="ltr">${m$(s.sales)}</span><br>לגבות <span class="ltr">${m$(sum(rows('orders').filter(confirmed), leftOf))}</span></span></a>
+        ${lateList.length ? `<section class="section"><div class="section__head"><h2 style="color:var(--c-red)">עברו ${LATE_DAYS} יום ועוד לא הותקנו</h2></div><div class="list">${lateList.map(o => h.itemHtml(h.table('orders'), o)).join('')}</div></section>` : ''}`;
+      kpis.after(wrap);
+      // בענן, בכניסה הראשונה: מוסיפים לבד את שמות הספקים (פאדי, אלי, מרסל)
+      const C = window.APP_CONFIG || {};
+      if (C.supabaseUrl && window.IMPORT_DATA && !rows('suppliers').length && !seeding) {
+        seeding = true;
+        Promise.all((window.IMPORT_DATA.rows.suppliers || []).map(s => h.save('suppliers', { ...s }).catch(() => null))).then(() => h.render());
+      }
+    }
+  }
+  let seeding = false;
+
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-vi-paid]');
+    if (!b) return;
+    const o = rows('orders').find(x => x.id === b.dataset.viPaid);
+    if (!o) return;
+    const before = { ...o };
+    try {
+      await h.save('orders', { ...o, paid: num(o.price), status: 'שולם' });
+      h.render();
+      h.toast('סומן ששולם הכל', async () => { await h.save('orders', before); h.render(); });
+    } catch (err) { h.toast(err.message || 'העדכון נכשל'); }
+  });
+
+  new MutationObserver(enhance).observe(document.getElementById('app'), { childList: true });
+  enhance();
+})();
