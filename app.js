@@ -172,6 +172,10 @@
     }
   };
 
+  // כמה תמונות בשדה אחד: כתובות מופרדות בשורה חדשה
+  function photoList(v) { return String(v || '').split('\n').map(s => s.trim()).filter(Boolean); }
+  function photoThumb(u) { return `<span class="photo-thumb"><img src="${esc(u)}" alt=""><button type="button" data-photo-rm="${esc(u)}" aria-label="הסרת התמונה">×</button></span>`; }
+
   function shrink(file, max) {
     return new Promise((resolve, reject) => {
       const img = new Image();
@@ -222,8 +226,8 @@
     const sub = t.subtitle ? display(t, F(t, t.subtitle), r[t.subtitle]) : '';
     const df = t.date ? F(t, t.date) : null;
     const mf = t.money ? F(t, t.money) : null;
-    const photoF = t.fields.find(f => f.type === 'photo');
-    const av = photoF && r[photoF.id] ? `<img src="${esc(r[photoF.id])}" alt="">` : esc(initials(titleOf(t, r)));
+    const photoF = t.fields.find(f => (f.type === 'photo' || f.type === 'photos') && photoList(r[f.id]).length);
+    const av = photoF ? `<img src="${esc(photoList(r[photoF.id])[0])}" alt="">` : esc(initials(titleOf(t, r)));
     const when = df && r[df.id] ? display(t, df, r[df.id]) : '';
     const late = df && r[df.id] && dayDiff(r[df.id]) < 0 && sf && !isDone(sf, r[sf.id]);
     return `<a class="item" href="#/t/${t.id}/${esc(r.id)}">
@@ -371,7 +375,7 @@
         ${sf ? `<div class="statuses">${optList(sf).map(o => `<button style="--c:var(--c-${o.color || 'gray'})" class="${r[sf.id] === o.v ? 'on' : ''}" data-set-status="${esc(o.v)}" data-t="${t.id}" data-id="${esc(r.id)}">${esc(o.v)}</button>`).join('')}</div>` : ''}
       </section>
       <div class="actions">${actions.join('')}</div>
-      ${shown.length ? `<dl class="card fields">${shown.map(f => `<div><dt>${esc(f.label)}</dt><dd class="${f.type === 'longtext' ? 'long' : ''}">${f.type === 'photo' ? `<img src="${esc(r[f.id])}" alt="">` : f.type === 'phone' || f.type === 'email' || f.type === 'money' ? `<span class="ltr">${esc(display(t, f, r[f.id]))}</span>` : esc(display(t, f, r[f.id]))}</dd></div>`).join('')}</dl>` : ''}
+      ${shown.length ? `<dl class="card fields">${shown.map(f => `<div><dt>${esc(f.label)}</dt><dd class="${f.type === 'longtext' ? 'long' : ''}">${f.type === 'photo' ? `<img src="${esc(r[f.id])}" alt="">` : f.type === 'photos' ? `<div class="photo-grid">${photoList(r[f.id]).map(u => `<img src="${esc(u)}" alt="" loading="lazy">`).join('')}</div>` : f.type === 'phone' || f.type === 'email' || f.type === 'money' ? `<span class="ltr">${esc(display(t, f, r[f.id]))}</span>` : esc(display(t, f, r[f.id]))}</dd></div>`).join('')}</dl>` : ''}
       ${related.map(({ ot, f }) => { const rows = sortRows(ot, (DB.rows[ot.id] || []).filter(x => x[f.id] === r.id)); return `<section class="section"><div class="section__head"><h2>${esc(ot.label)} (${rows.length})</h2><a href="#/t/${ot.id}/new?${f.id}=${encodeURIComponent(r.id)}">+ ${esc(ot.item)}</a></div><div class="list">${rows.length ? rows.map(x => itemHtml(ot, x)).join('') : `<div class="empty">עוד אין ${esc(ot.label)} ל${esc(t.item)} ${g(t, 'הזה', 'הזאת')}</div>`}</div></section>`; }).join('')}
       <div class="btn-row"><button class="btn btn--danger" data-delete="${t.id}" data-id="${esc(r.id)}">${icon('trash')}מחיקה</button></div>`;
   };
@@ -414,6 +418,7 @@
         const rows = [...(DB.rows[f.table] || [])].sort((a, b) => titleOf(rt, a).localeCompare(titleOf(rt, b), 'he'));
         return wrap(`<select id="${id}" name="${f.id}"><option value="">בחירת ${esc(rt.item)}</option>${rows.map(x => `<option value="${esc(x.id)}" ${val === x.id ? 'selected' : ''}>${esc(titleOf(rt, x))}</option>`).join('')}</select>`);
       }
+      case 'photos': return wrap(`<div class="photos-in" data-photos-box="${f.id}"><div class="photo-grid">${photoList(val).map(u => photoThumb(u)).join('')}</div><label class="btn btn--ghost btn--sm">${icon('camera')}הוספת תמונות<input type="file" accept="image/*" multiple data-photos="${f.id}" hidden></label><input type="hidden" name="${f.id}" value="${esc(val)}"></div>`, false);
       case 'photo': return wrap(`<div class="photo-in">${val ? `<img src="${esc(val)}" alt="">` : ''}<label class="btn btn--ghost btn--sm">${icon('camera')}${val ? 'החלפה' : 'צילום או העלאה'}<input type="file" accept="image/*" capture="environment" data-photo="${f.id}" hidden></label><input type="hidden" name="${f.id}" value="${esc(val)}"></div>`, false);
       default: return wrap(`<input id="${id}" name="${f.id}" type="text" value="${esc(val)}">`);
     }
@@ -514,6 +519,14 @@
     }
   });
 
+  root.addEventListener('click', e => {
+    const rm = e.target.closest('[data-photo-rm]');
+    if (!rm) return;
+    e.preventDefault();
+    const box = rm.closest('.photos-in'), hidden = box.querySelector('input[type=hidden]');
+    hidden.value = photoList(hidden.value).filter(u => u !== rm.dataset.photoRm).join('\n');
+    rm.closest('.photo-thumb').remove();
+  });
   root.addEventListener('click', async e => {
     const el = e.target.closest('button, a');
     if (!el) return;
@@ -546,6 +559,24 @@
   });
 
   root.addEventListener('change', async e => {
+    const ps = e.target.closest('[data-photos]');
+    if (ps && ps.files.length) {
+      const box = ps.closest('.photos-in'), hidden = box.querySelector('input[type=hidden]'), grid = box.querySelector('.photo-grid');
+      const files = [...ps.files];
+      ps.value = '';
+      let ok = 0;
+      toast(files.length > 1 ? `מעלה ${files.length} תמונות...` : 'מעלה...');
+      for (const file of files) {
+        try {
+          const url = await api.uploadPhoto(file);
+          hidden.value = photoList(hidden.value).concat(url).join('\n');
+          grid.insertAdjacentHTML('beforeend', photoThumb(url));
+          ok++;
+        } catch (err) { toast(err.message || 'ההעלאה נכשלה'); }
+      }
+      if (ok) toast(ok > 1 ? `${ok} תמונות נוספו` : 'התמונה נוספה');
+      return;
+    }
     const s = e.target.closest('[data-setting]');
     if (s) { await api.saveSettings({ [s.dataset.setting]: s.value.trim() }); toast('נשמר'); return; }
     const a = e.target.closest('[data-accent]');
