@@ -162,6 +162,8 @@
     },
     async uploadPhoto(file) {
       if (!LIVE) return shrink(file, 900);
+      // תמונה מהמצלמה שוקלת כמה מגה: מקטינים אותה לפני ההעלאה, כדי שתעלה מהר גם בקליטה חלשה
+      try { const small = await (await fetch(await shrink(file, 1600))).blob(); if (small.size && small.size < file.size) file = new File([small], 'photo.jpg', { type: small.type || 'image/jpeg' }); } catch { /* מעלים את המקור */ }
       const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
       const path = `${ws.id}/${uid()}.${ext}`;
       const { error } = await sb.storage.from('app-files').upload(path, file, { contentType: file.type });

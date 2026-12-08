@@ -253,6 +253,26 @@
     } catch (err) { h.toast(err.message || 'העדכון נכשל'); }
   });
 
+  // לחיצה על תמונה בכרטיס פותחת אותה במסך מלא
+  const lbCss = document.createElement('style');
+  lbCss.textContent = `dl.fields img{cursor:zoom-in}
+  .vi-lb{position:fixed;inset:0;z-index:900;background:rgba(10,10,12,.92);display:flex;align-items:center;justify-content:center;padding:16px;cursor:zoom-out}
+  .vi-lb img{max-width:100%;max-height:100%;border-radius:12px;object-fit:contain}
+  .vi-lb button{position:absolute;top:calc(14px + env(safe-area-inset-top));left:14px;width:48px;height:48px;border-radius:50%;border:0;background:#fff;color:#1A1A1F;font-size:26px;line-height:1;cursor:pointer}`;
+  document.head.append(lbCss);
+  document.addEventListener('click', e => {
+    const img = e.target.closest('dl.fields img');
+    if (!img) return;
+    const lb = document.createElement('div');
+    lb.className = 'vi-lb';
+    lb.innerHTML = `<button type="button" aria-label="סגירה">×</button><img alt="" src="${h.esc(img.src)}">`;
+    const close = () => { lb.remove(); document.removeEventListener('keydown', esc); };
+    const esc = k => { if (k.key === 'Escape') close(); };
+    lb.addEventListener('click', close);
+    document.addEventListener('keydown', esc);
+    document.body.append(lb);
+  });
+
   new MutationObserver(enhance).observe(document.getElementById('app'), { childList: true });
   enhance();
 })();

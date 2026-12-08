@@ -21,6 +21,7 @@ window.BLUEPRINT = {
       fields: [
         { id: 'customer', label: 'לקוח', type: 'relation', table: 'customers', required: true },
         { id: 'sizes', label: 'מידות החלונות (שורה לכל חלון)', type: 'longtext' },
+        { id: 'photoBefore', label: 'תמונה של החלון לפני', type: 'photo' },
         { id: 'fabric', label: 'סוג בד', type: 'select', options: ['קרפ', 'פשתן', 'רומאי', 'זברה', 'גלילה', 'אחר'] },
         { id: 'status', label: 'שלב', type: 'status', options: [
           { v: 'לקוח חדש', color: 'red' },
@@ -35,6 +36,7 @@ window.BLUEPRINT = {
         { id: 'orderDate', label: 'תאריך הזמנה', type: 'date' },
         { id: 'visit', label: 'ביקור מדידה', type: 'datetime' },
         { id: 'install', label: 'התקנה', type: 'datetime' },
+        { id: 'photoAfter', label: 'תמונה אחרי ההתקנה', type: 'photo' },
         { id: 'price', label: 'מחיר ללקוח', type: 'money' },
         { id: 'paid', label: 'הלקוח שילם עד עכשיו', type: 'money' },
         { id: 'payMethod', label: 'איך שילם', type: 'select', options: ['מזומן', 'העברה', 'ביט', 'צ׳ק', 'אשראי'] },
