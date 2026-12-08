@@ -266,7 +266,7 @@
   const ui = { search: {}, filter: {}, mode: {} };
 
   views.home = () => {
-    const name = DB.settings.owner || BP.owner || '';
+    const name = ''; // בלי שם בברכה, לבקשת בעל העסק
     const hour = new Date().getHours();
     const hello = hour < 12 ? 'בוקר טוב' : hour < 17 ? 'צהריים טובים' : 'ערב טוב';
     const dash = BP.dashboard || {};
