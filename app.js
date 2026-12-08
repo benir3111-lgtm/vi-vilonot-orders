@@ -462,6 +462,7 @@
     table: T, field: F, display, money, relDay, esc, icon, itemHtml,
     top: (title, sub, back) => topHtml(title, sub, back),
     save: (tableId, row) => api.save(tableId, row),
+    upload: file => api.uploadPhoto(file),
     remove: (tableId, id) => api.remove(tableId, id),
     toast: (text, undo) => toast(text, undo),
     render: () => render()

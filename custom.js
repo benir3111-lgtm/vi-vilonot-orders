@@ -98,20 +98,27 @@
   const fmtDay = v => { const d = new Date(v); return isNaN(d) ? '' : d.toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'numeric', year: 'numeric' }); };
   const fmtTime = v => /T\d\d:\d\d|\s\d\d:\d\d/.test(String(v || '')) ? ' בשעה ' + new Date(v).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : '';
   const sizeLines = o => String(o.sizes || '').split('\n').map(s => s.trim()).filter(Boolean);
+  // מספר רץ לכל הזמנה (גם להצעת המחיר), החל מ-1001. נקבע בפעם הראשונה שפותחים את ההזמנה
+  const numTxt = o => (o.num ? ` מס׳ ${o.num}` : '');
+  function ensureNum(o) {
+    if (o.num) return;
+    o.num = Math.max(1000, ...rows('orders').map(x => num(x.num))) + 1;
+    h.save('orders', { ...o }).catch(() => { delete o.num; });
+  }
   function customerMsg(kind, o, c) {
     const L = [`שלום ${c && c.name ? c.name : ''},`.replace(' ,', ','), 'כאן וי וילונות.'];
     const price = num(o.price), paid = num(o.paid), left = leftOf(o);
     const sizes = sizeLines(o).map(s => `• ${s}`);
     const terms = window.ViQuote ? ViQuote.termLines() : [];
     if (kind === 'quote') {
-      L.push('תודה שפנית אלינו. הנה הצעת המחיר שלך:', '', '*הצעת מחיר*');
+      L.push('תודה שפנית אלינו. הנה הצעת המחיר שלך:', '', `*הצעת מחיר${numTxt(o)}*`);
       if (o.fabric) L.push(`סוג בד: ${o.fabric}`);
       if (sizes.length) L.push('מידות:', ...sizes);
       if (price) L.push(`מחיר: ${m$(price)}`);
       if (terms.length) L.push('', '*תנאים*', ...terms);
       L.push('', 'כדי לאשר את ההזמנה, אפשר פשוט להשיב להודעה הזו.');
     } else {
-      L.push('ההזמנה שלך התקבלה. תודה שבחרת בנו!', '', '*אישור הזמנה*');
+      L.push('ההזמנה שלך התקבלה. תודה שבחרת בנו!', '', `*אישור הזמנה${numTxt(o)}*`);
       if (o.fabric) L.push(`סוג בד: ${o.fabric}`);
       if (sizes.length) L.push('מידות:', ...sizes);
       if (o.orderDate) L.push(`תאריך ההזמנה: ${fmtDay(o.orderDate)}`);
@@ -122,7 +129,7 @@
     return L.join('\n');
   }
   const waLink = (c, text) => `https://wa.me/${c && c.phone ? intl(c.phone) : ''}?text=${encodeURIComponent(text)}`;
-  const mailLink = (c, kind, o, text) => `mailto:${c && c.email ? encodeURIComponent(c.email) : ''}?subject=${encodeURIComponent((kind === 'quote' ? 'הצעת מחיר' : 'אישור הזמנה') + ' – וי וילונות')}&body=${encodeURIComponent(text.replace(/\*/g, '').replace(/\n/g, '\r\n'))}`;
+  const mailLink = (c, kind, o, text) => `mailto:${c && c.email ? encodeURIComponent(c.email) : ''}?subject=${encodeURIComponent((kind === 'quote' ? 'הצעת מחיר' : 'אישור הזמנה') + numTxt(o) + ' – וי וילונות')}&body=${encodeURIComponent(text.replace(/\*/g, '').replace(/\n/g, '\r\n'))}`;
   function sendCard(o, c) {
     const kind = confirmed(o) || o.status === 'שולם' ? 'order' : 'quote';
     const el = card('', 'vi-send');
@@ -137,7 +144,9 @@
     if (kind === 'quote' && !num(o.price)) warn.push('עוד לא הכנסת מחיר להזמנה.');
     if (!c || !c.phone) warn.push('ללקוח אין טלפון. וואטסאפ ייפתח, ותבחר לבד למי לשלוח.');
     if (!c || !c.email) warn.push('ללקוח אין מייל. אפשר להוסיף אותו בכרטיס הלקוח.');
-    el.innerHTML = `<h3>שליחה ללקוח</h3>
+    const after = String(o.photoAfter || '').split('\n').filter(Boolean).length;
+    const signed = o.signature ? `נחתם ${new Date(o.signedAt || Date.now()).toLocaleDateString('he-IL')}` : '';
+    el.innerHTML = `<h3>שליחה ללקוח${o.num ? ` <span class="muted" style="font-weight:600;font-size:15px">· הזמנה מס׳ ${o.num}</span>` : ''}</h3>
       <div class="btn-row" style="margin:0 0 10px;flex-wrap:wrap">${tab('quote', 'הצעת מחיר')}${tab('order', 'אישור הזמנה')}</div>
       <div style="white-space:pre-wrap;background:var(--surface-2,#F4F2EE);border-radius:12px;padding:12px 14px;font-size:15px;line-height:1.6">${h.esc(text).replace(/\*(.+?)\*/g, '<b>$1</b>')}</div>
       ${warn.length ? `<p class="muted" style="margin:8px 0 0;font-size:14px">${warn.map(h.esc).join('<br>')}</p>` : ''}
@@ -145,8 +154,47 @@
         <a class="btn btn--primary btn--sm" target="_blank" rel="noopener" href="${h.esc(waLink(c, text))}">${h.icon('chat')}שליחה בוואטסאפ</a>
         <a class="btn btn--ghost btn--sm" href="${h.esc(mailLink(c, kind, o, text))}">${h.icon('mail')}שליחה במייל</a>
         ${window.ViQuote ? `<button type="button" class="btn btn--ghost btn--sm" data-vi-pdf="${kind}">${h.icon('download')}קובץ PDF עם הלוגו</button>` : ''}
+      </div>
+      <div class="btn-row" style="margin:10px 0 0;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--line)">
+        ${window.ViSign ? `<button type="button" class="btn btn--ghost btn--sm" data-vi-sign>${h.icon('edit')}${signed ? `${signed} · חתימה מחדש` : 'חתימת הלקוח על ההזמנה'}</button>` : ''}
+        ${after ? `<button type="button" class="btn btn--ghost btn--sm" data-vi-after>${h.icon('camera')}שליחת ${after > 1 ? after + ' תמונות' : 'התמונה'} אחרי ההתקנה</button>` : ''}
       </div>`;
   }
+
+  // שליחת התמונות של "אחרי ההתקנה" ללקוח, עם הודעת תודה.
+  // בטלפון: נפתח תפריט השיתוף עם התמונות עצמן (בוחרים וואטסאפ ואת הלקוח). במחשב: וואטסאפ עם קישורים לתמונות.
+  async function sendAfterPhotos(o, c) {
+    const urls = String(o.photoAfter || '').split('\n').map(s => s.trim()).filter(Boolean);
+    const text = [`שלום ${c && c.name ? c.name : ''},`.replace(' ,', ','), 'כאן וי וילונות.', 'ההתקנה הסתיימה, והנה התמונות של הבית שלך.', 'תודה שבחרת בנו! נשמח לשמוע שאתם נהנים, ונשמח גם להמלצה לחברים.', '', 'וי וילונות · מלבישים לך בית'].join('\n');
+    const phone = matchMedia('(pointer: coarse)').matches;
+    if (phone && navigator.canShare) {
+      h.toast('מכין את התמונות...');
+      const files = await Promise.all(urls.map(async (u, i) => {
+        const b = await (await fetch(u)).blob();
+        return new File([b], `וי-וילונות-${i + 1}.jpg`, { type: b.type || 'image/jpeg' });
+      }));
+      if (navigator.canShare({ files })) {
+        // בוואטסאפ הטקסט נשלח רק עם חלק מהטלפונים, לכן מעתיקים אותו גם ללוח
+        try { await navigator.clipboard.writeText(text); } catch { /* לא חובה */ }
+        await navigator.share({ files, text });
+        return;
+      }
+    }
+    const withLinks = text + '\n\n' + urls.filter(u => /^https?:/.test(u)).join('\n');
+    window.open(`https://wa.me/${c && c.phone ? intl(c.phone) : ''}?text=${encodeURIComponent(withLinks)}`, '_blank', 'noopener');
+  }
+  document.addEventListener('click', async e => {
+    const a = e.target.closest('[data-vi-after]'), s = e.target.closest('[data-vi-sign]');
+    if (!a && !s) return;
+    const el = (a || s).closest('.vi-send');
+    const o = rows('orders').find(x => x.id === el.dataset.order);
+    if (!o) return;
+    if (s) { ViSign.open(o, custOf(o)); return; }
+    a.disabled = true;
+    try { await sendAfterPhotos(o, custOf(o)); }
+    catch (err) { if (err && err.name !== 'AbortError') h.toast('לא הצלחתי לשלוח את התמונות'); }
+    finally { a.disabled = false; }
+  });
   // לשימוש בקובץ ה-PDF
   window.ViOrder = { sizeLines, fmtDay, fmtTime, hebDate, leftOf, custOf, money: m$ };
   document.addEventListener('click', async e => {
@@ -177,6 +225,7 @@
     if (parts[0] === 't' && parts[1] === 'orders' && parts[2] && !parts[3] && anchor) {
       const o = rows('orders').find(x => x.id === parts[2]);
       if (!o) return;
+      ensureNum(o);
       const cost = costOf(o), profit = num(o.price) - cost, left = leftOf(o);
       const c = custOf(o);
       const msg = `שלום ${c ? c.name : ''}, כאן וי וילונות.\nסה״כ: ${m$(o.price)}\nשולם: ${m$(o.paid)}\nנשאר לתשלום: ${m$(left)}\nתודה!`;

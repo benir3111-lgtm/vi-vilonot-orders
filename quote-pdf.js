@@ -34,7 +34,7 @@
     return out;
   }
 
-  function drawBody(ctx, kind, o, c, logo, font) {
+  function drawBody(ctx, kind, o, c, logo, font, sig) {
     const V = window.ViOrder;
     const R = W - M;
     const F = (size, weight) => { ctx.font = `${weight || 400} ${size}px ${font}`; };
@@ -49,7 +49,7 @@
     else { F(56, 800); txt(BIZ.name, R, 150); }
     F(64, 800); txt(kind === 'quote' ? 'הצעת מחיר' : 'אישור הזמנה', M, 140, C.ink, 'left');
     const today = new Date();
-    F(26); txt(`${today.toLocaleDateString('he-IL')} · ${V.hebDate(today)}`, M, 188, C.muted, 'left');
+    F(26); txt(`${o.num ? 'מס׳ ' + o.num + ' · ' : ''}${today.toLocaleDateString('he-IL')} · ${V.hebDate(today)}`, M, 188, C.muted, 'left');
 
     let y = 290;
     ctx.fillStyle = C.gold; ctx.fillRect(M, y, W - 2 * M, 4);
@@ -107,8 +107,23 @@
       tl.forEach(t => wrap(ctx, `• ${t}`, W - 2 * M).forEach(part => { y += 44; txt(part, R, y, C.ink); }));
     }
 
+    // חתימת הלקוח: אם חתם במערכת, החתימה עצמה. אם לא, מקום לחתום ביד
+    y += 90; F(30, 800); txt('אישור הלקוח', R, y);
+    const SW = 440, SH = 150;
+    y += 20;
+    if (sig) {
+      const k = Math.min(SW / sig.width, SH / sig.height);
+      ctx.drawImage(sig, R - sig.width * k, y, sig.width * k, sig.height * k);
+    }
+    y += SH;
+    ctx.fillStyle = C.ink; ctx.fillRect(R - SW, y, SW, 2); ctx.fillRect(M, y, 360, 2);
+    if (o.signature && o.signedAt) { F(28, 600); txt(new Date(o.signedAt).toLocaleDateString('he-IL'), M + 180, y - 14, C.ink, 'center'); }
+    y += 36; F(22, 600);
+    txt(`חתימה${c && c.name ? ' · ' + c.name : ''}`, R, y, C.muted);
+    txt('תאריך', M + 180, y, C.muted, 'center');
+
     // סגירה
-    y += 80;
+    y += 70;
     ctx.fillStyle = C.soft; roundRect(ctx, M, y, W - 2 * M, 100, 22); ctx.fill();
     F(28, 700);
     txt(kind === 'quote' ? `לאישור ההזמנה: משיבים להודעה, או מתקשרים ל-${BIZ.phone}` : 'תודה שבחרת בוי וילונות!', W / 2, y + 60, C.ink, 'center');
@@ -131,8 +146,9 @@
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
     const font = getComputedStyle(document.body).fontFamily || 'sans-serif';
     const logo = await loadLogo();
+    const sig = o.signature ? await new Promise(res => { const i = new Image(); i.crossOrigin = "anonymous"; i.onload = () => res(i); i.onerror = () => res(null); i.src = o.signature; }) : null;
     const draft = document.createElement('canvas'); draft.width = W; draft.height = 4200;
-    const end = drawBody(draft.getContext('2d'), kind, o, c, logo, font);
+    const end = drawBody(draft.getContext("2d"), kind, o, c, logo, font, sig);
     const H = Math.max(A4H, end + 260);
     const page = document.createElement('canvas'); page.width = W; page.height = H;
     const ctx = page.getContext('2d');
@@ -168,7 +184,7 @@
   async function sendPdf(kind, o, c) {
     const blob = await canvasToPdf(await renderCanvas(kind, o, c));
     const title = kind === 'quote' ? 'הצעת מחיר' : 'אישור הזמנה';
-    const name = `${title} - ${BIZ.name}${c && c.name ? ' - ' + c.name : ''}.pdf`.replace(/[\\/:*?"<>|]/g, '');
+    const name = `${title}${o.num ? " " + o.num : ""} - ${BIZ.name}${c && c.name ? ' - ' + c.name : ''}.pdf`.replace(/[\\/:*?"<>|]/g, '');
     const file = new File([blob], name, { type: 'application/pdf' });
     const phone = matchMedia('(pointer: coarse)').matches;
     if (phone && navigator.canShare && navigator.canShare({ files: [file] })) {
