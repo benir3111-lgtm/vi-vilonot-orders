@@ -152,6 +152,12 @@
       return clean;
     },
     async remove(tableId, id) {
+      // כל מה שנמחק נשמר קודם בסל המחזור, כדי שאפשר יהיה להחזיר אותו
+      const old = tableId !== '_trash' && (DB.rows[tableId] || []).find(r => r.id === id);
+      if (old && T(tableId)) {
+        const { _sample, ...row } = old;
+        await api.save('_trash', { table: tableId, row, deletedAt: new Date().toISOString() });
+      }
       if (LIVE) { const { error } = await sb.from('records').delete().eq('id', id); if (error) throw error; }
       DB.rows[tableId] = (DB.rows[tableId] || []).filter(r => r.id !== id);
       if (!LIVE) Demo.persist();
@@ -433,6 +439,7 @@
     // כשאין כפתור "עוד" בסרגל, הרשימות הנוספות מופיעות כאן
     const extraLists = BP.hideMore ? BP.tables.filter(t => !navTables().includes(t)) : [];
     return `${topHtml('הגדרות')}
+      ${(DB.rows._trash || []).length ? `<section class="card set"><h3>סל מחזור</h3><div class="list" style="margin:0"><a class="item" href="#/x/trash"><span class="item__av">${icon('trash')}</span><span class="item__main"><b>דברים שנמחקו</b><small>${DB.rows._trash.length} פריטים. אפשר להחזיר אותם</small></span></a></div></section>` : ''}
       ${extraLists.length ? `<section class="card set"><h3>רשימות נוספות</h3><div class="list" style="margin:0">${extraLists.map(t => `<a class="item" href="#/t/${t.id}"><span class="item__av">${icon(t.icon || 'list')}</span><span class="item__main"><b>${esc(t.label)}</b><small>${(DB.rows[t.id] || []).length} ${esc(t.label)}</small></span></a>`).join('')}</div></section>` : ''}
       <section class="card set"><h3>העסק</h3>
         <div class="f"><label for="s-name">שם המערכת</label><input id="s-name" data-setting="name" value="${esc(DB.settings.name || BP.name)}"></div>
@@ -556,7 +563,7 @@
       try {
         await api.remove(t.id, r.id);
         location.hash = `#/t/${t.id}`;
-        setTimeout(() => toast(`${t.item} ${g(t, 'נמחק', 'נמחקה')}`, async () => { await api.save(t.id, r); render(); }), 30);
+        setTimeout(() => toast(`${t.item} ${g(t, 'נמחק', 'נמחקה')}`, async () => { await api.save(t.id, r); const tr = (DB.rows._trash || []).find(x => x.row && x.row.id === r.id); if (tr) await api.remove('_trash', tr.id); render(); }), 30);
       } catch (err) { toast(err.message || 'המחיקה נכשלה'); }
       return;
     }
