@@ -709,6 +709,14 @@
       ({ data: mem } = await sb.from('members').select('role, workspace:workspaces(id, name, settings)'));
     }
     // מי שצורף לעסק של מישהו אחר עובד שם, ולא בעסק הריק שנוצר לו בכניסה הראשונה
+    // עסקים של מערכות אחרות באותו ענן (למשל המתפרה, settings.app) לא נכנסים כאן
+    mem = mem.filter(m => m.workspace && !(m.workspace.settings || {}).app);
+    if (!mem.length) {
+      const { error } = await sb.rpc('create_workspace', { p_name: BP.name });
+      if (error) throw error;
+      ({ data: mem } = await sb.from('members').select('role, workspace:workspaces(id, name, settings)'));
+      mem = (mem || []).filter(m => m.workspace && !(m.workspace.settings || {}).app);
+    }
     const pick = mem.find(m => m.role !== 'owner') || mem[0];
     ws = pick.workspace; myRole = pick.role;
     DB.settings = ws.settings || {};
