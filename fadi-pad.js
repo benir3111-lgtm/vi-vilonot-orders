@@ -7,7 +7,7 @@
   const TABLE = 'fadi_pad';
   const FIRST_NUM = 2116;
   const MAX_ROWS = 7;
-  const PLEATS = [{ v: 'אמריקאי', label: 'אמריקאי' }, { v: 'בננה', label: 'בננה' }, { v: 'שטוח', label: 'שטוח' }];
+  const PLEATS = [{ v: 'אמריקאי', label: 'אמריקאי' }, { v: 'בננה', label: 'בננה' }, { v: 'שטוח', label: 'שטוח' }, { v: 'כיווץ', label: 'כיווץ' }, { v: 'פרוס', label: 'פרוס' }];
   const STEIFS = ['20', '15', '12', '10'];
   const BLUE = '#1E40AF';
 
@@ -24,6 +24,10 @@
   // ---------- אייקונים של סוגי הקפל, כמו בפנקס ----------
   const pleatSvg = v => v === 'אמריקאי'
     ? '<svg viewBox="0 0 60 30" width="54" height="27" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 6v20h24V6M32 6v20h24V6M18 6v14M46 6v14"/></svg>'
+    : v === 'כיווץ'
+      ? '<svg viewBox="0 0 60 30" width="54" height="27" fill="none" stroke="currentColor" stroke-width="3"><path d="M2 8h56M6 8c2 8-2 12 0 18M16 8c2 8-2 12 0 18M26 8c2 8-2 12 0 18M36 8c2 8-2 12 0 18M46 8c2 8-2 12 0 18M56 8c-2 8 2 12 0 18"/></svg>'
+    : v === 'פרוס'
+      ? '<svg viewBox="0 0 60 30" width="54" height="27" fill="none" stroke="currentColor" stroke-width="3"><path d="M2 6h56M4 6v20h52V6"/></svg>'
     : v === 'בננה'
       ? '<svg viewBox="0 0 60 40" width="44" height="30" fill="none" stroke="currentColor" stroke-width="3"><path d="M40 2c8 14 0 32-24 36 14-8 20-22 16-34"/></svg>'
       : '<svg viewBox="0 0 60 30" width="54" height="27" fill="none" stroke="currentColor" stroke-width="3"><path d="M2 26h14V4h28v22h14"/></svg>';
@@ -77,8 +81,8 @@
         .fp .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
         .fp-in{width:100%;min-width:0;min-height:52px;padding:10px 4px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;font-size:18px;text-align:center;direction:ltr}
         .fp-in:focus{border-color:var(--accent);outline:none}
-        .fp .opts{display:flex;gap:8px}
-        .fp .pleat{flex:1;flex-direction:column;height:auto;padding:10px 6px;gap:4px;border-radius:14px;flex:1 1 0;min-width:0}
+        .fp .opts{display:flex;gap:8px;flex-wrap:wrap}
+        .fp .pleat{flex:1;flex-direction:column;height:auto;padding:10px 6px;gap:4px;border-radius:14px;flex:1 1 calc(33% - 8px);min-width:0}
         .fp .steif{flex:1 1 0;min-width:0;justify-content:center;height:48px;font-size:18px}
         .fp .win{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 72px;gap:6px;align-items:center}
         .fp .winbox{padding:6px 0}
@@ -235,7 +239,7 @@
     // לקוח ותאריך
     F(17); T('שם הלקוח', 592, 158); line(300, 508, 160); fill(d.customer, 300, 508, 160);
     T('תאריך', 282, 158); line(48, 226, 160); fill(fmtDate(d.date), 48, 226, 160);
-    line(48, 592, 192); fill(d.extra, 48, 592, 192);
+    line(48, 592, 192); fill(d.extra || (['כיווץ', 'פרוס'].includes(d.pleat) ? `סוג הקפל: ${d.pleat}` : ''), 48, 592, 192);
 
     // סוגי הקפל
     ctx.strokeStyle = '#111'; ctx.lineWidth = 2.5;
