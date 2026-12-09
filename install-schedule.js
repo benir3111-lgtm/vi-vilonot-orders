@@ -37,7 +37,7 @@
     const fromOrders = rows('orders').filter(o => o.status !== 'לא רלוונטי' && o.install && ymd(new Date(o.install)) === day).map(o => {
       const c = custOf(o);
       const sizes = String(o.sizes || '').split('\n').map(s => s.trim()).filter(Boolean);
-      return { kind: 'order', id: 'o-' + o.id, orderId: o.id, time: timeTxt(o.install), name: c.name || 'לקוח', address: c.address || '', city: c.area || '', phone: c.phone || '', task: [`התקנה${o.fabric && o.fabric !== 'אחר' ? ' ' + o.fabric : ''}`].concat(sizes).join('\n'), status: o.status };
+      return { kind: 'order', id: 'o-' + o.id, orderId: o.id, time: timeTxt(o.install), name: c.name || 'לקוח', address: c.address || '', city: c.area || '', phone: c.phone || '', task: [`התקנה${o.fabric && o.fabric !== 'אחר' ? ' ' + o.fabric : ''}`].concat(sizes).join('\n'), status: o.status, done: Boolean(o.installDone) };
     });
     return fromOrders.concat(manual).sort((a, b) => (a.time || '99').localeCompare(b.time || '99') || (a.order || 0) - (b.order || 0));
   }
@@ -162,7 +162,7 @@
           ${j.kind === 'order' && j.status ? `<span class="status" style="--c:var(--c-${colorOf(j.status)});justify-self:start">${esc(j.status)}</span>` : ''}
           ${j.task ? `<div class="job__task">${esc(j.task)}</div>` : ''}
         </div>
-        ${j.kind === 'job' ? `<button type="button" class="job__done ${j.done ? 'on' : ''}" data-lz-done="${esc(j.id)}" aria-label="${j.done ? 'בוצע. לחיצה מבטלת' : 'סימון שבוצע'}">${h.icon('check')}<span>${j.done ? 'בוצע' : 'בוצע?'}</span></button>` : ''}
+        ${j.kind ? `<button type="button" class="job__done ${j.done ? 'on' : ''}" ${j.kind === 'order' ? `data-lz-odone="${esc(j.orderId)}"` : `data-lz-done="${esc(j.id)}"`} aria-label="${j.done ? 'בוצע. לחיצה מבטלת' : 'סימון שבוצע'}">${h.icon('check')}<span>${j.done ? 'בוצע' : 'בוצע?'}</span></button>` : ''}
       </div>
       <div class="job__acts">
         ${pl ? `<a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent(pl)}&navigate=yes">${h.icon('map')}ניווט</a>` : ''}
@@ -202,6 +202,13 @@
     </section>`;
   }
 
+  // קישור לדף המתקין: רואה רק את משימות היום ומסמן מה סיים (בלי כניסה ובלי מחירים)
+  function installerLink(day) {
+    const tok = h.settings && h.settings.installerToken;
+    if (!tok || !/^https?:/.test(location.protocol)) return '';
+    return location.href.split('#')[0].split('?')[0].replace(/index\.html$/, '') + `installer.html?t=${encodeURIComponent(tok)}&d=${day}`;
+  }
+
   // ---------- הודעת הוואטסאפ למתקין ----------
   function message(day) {
     const d = parseYmd(day);
@@ -221,6 +228,8 @@
       L.push(''); L.push('*מסילות להכין:*');
       rs.forEach(r => L.push(`• ${r.len} מטר${num(r.qty) > 1 ? ` × ${r.qty}` : ''}${r.who ? ` · ${r.who}` : ''}`));
     }
+    const link = installerLink(day);
+    if (link) { L.push(''); L.push('*כשמסיימים משימה, מסמנים וי כאן:*'); L.push(link); }
     return L.join('\n');
   }
 
@@ -252,6 +261,17 @@
     if (radd) {
       await h.save(RAILS, { id: uuid(), date: radd.dataset.railAdd, len: '', qty: '1', who: '', done: false, order: Date.now() });
       h.render(); setTimeout(() => { const ins = document.querySelectorAll('[data-r="len"]'); ins[ins.length - 1]?.focus(); }, 0);
+      return;
+    }
+    const od = t.closest('[data-lz-odone]');
+    if (od) {
+      const o = rows('orders').find(x => x.id === od.dataset.lzOdone);
+      if (o) {
+        const to = !o.installDone;
+        const early = ['לקוח חדש', 'ביקור מדידה', 'הצעת מחיר', 'בתפירה', 'מוכן להתקנה'].includes(o.status);
+        await h.save('orders', { ...o, installDone: to, status: to && early ? 'הותקן, מחכה לתשלום' : o.status });
+        h.render(); if (to && early) h.toast('ההזמנה עברה ל"הותקן, מחכה לתשלום"');
+      }
       return;
     }
     const rok = t.closest('[data-rail-ok]');
