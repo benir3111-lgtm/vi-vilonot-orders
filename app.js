@@ -106,6 +106,7 @@
   let sb = null;
   let ws = null; // הסביבה של העסק בענן
   let session = null;
+  let myRole = '', team = []; // התפקיד שלי, ומי עוד בצוות
 
   function seedRows() {
     const out = {};
@@ -449,6 +450,12 @@
         <a class="btn btn--ghost" href="blueprint.html">${icon('structure')}מבנה המערכת</a>
         ${LIVE ? `<p class="muted">מחובר בתור <span class="ltr">${esc(session?.user?.email || '')}</span></p><button class="btn btn--danger" data-logout>יציאה</button>` : `<p class="demo-note"><b>מצב הדגמה.</b> הנתונים נשמרים רק בדפדפן הזה. אחרי חיבור לענן המערכת עובדת מכל מכשיר, ועם הצוות.</p>`}
       </section>
+      ${LIVE && myRole === 'owner' ? `<section class="card set"><h3>צוות: מי עוד רואה את המערכת</h3>
+        <p class="muted">מוסיפים כאן את המייל של מי שצריך לעבוד איתך. הוא נכנס לאפליקציה עם המייל הזה, ורואה ומעדכן את אותן הזמנות.</p>
+        <div class="list" style="margin:0 0 12px">${team.map(m => `<div class="item"><span class="item__main"><b class="ltr" style="text-align:right">${esc(m.email)}</b><small>${m.role === 'owner' ? 'בעל העסק' : 'שותף'}</small></span>${m.role !== 'owner' ? `<span class="item__end"><button class="btn btn--ghost btn--sm" data-team-rm="${esc(m.email)}">הסרה</button></span>` : ''}</div>`).join('')}</div>
+        <div class="f"><label for="s-team">מייל להוספה</label><input id="s-team" type="email" inputmode="email" dir="ltr" placeholder="name@gmail.com"></div>
+        <button class="btn btn--primary btn--sm" data-team-add>${icon('plus')}הוספה לצוות</button>
+      </section>` : ''}
       <section class="card set"><h3>להוספה למסך הבית</h3>
         <p class="muted">באייפון: כפתור השיתוף ואז "הוספה למסך הבית". באנדרואיד: התפריט של Chrome ואז "התקנת אפליקציה".</p>
       </section>`;
@@ -561,6 +568,22 @@
       return;
     }
     if (el.hasAttribute('data-logout')) { await sb.auth.signOut(); location.reload(); }
+    if (el.hasAttribute('data-team-add')) {
+      const email = (root.querySelector('#s-team').value || '').trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { toast('המייל לא נראה תקין'); return; }
+      if (team.some(m => m.email === email)) { toast('המייל הזה כבר בצוות'); return; }
+      const { error } = await sb.from('members').insert({ workspace_id: ws.id, email, role: 'member' });
+      if (error) { toast('ההוספה נכשלה: ' + error.message); return; }
+      team.push({ email, role: 'member' }); render(); toast('נוסף לצוות. עכשיו הוא נכנס עם המייל הזה.');
+      return;
+    }
+    if (d.teamRm) {
+      if (!confirm(`להסיר את ${d.teamRm} מהצוות?`)) return;
+      const { error } = await sb.from('members').delete().eq('workspace_id', ws.id).eq('email', d.teamRm);
+      if (error) { toast('ההסרה נכשלה'); return; }
+      team = team.filter(m => m.email !== d.teamRm); render(); toast('הוסר מהצוות');
+      return;
+    }
   });
 
   root.addEventListener('change', async e => {
@@ -667,14 +690,18 @@
     }, { once: true });
   }
   async function loadLive() {
-    let { data: mem } = await sb.from('members').select('role, workspace:workspaces(id, name, settings)').limit(1);
+    let { data: mem } = await sb.from('members').select('role, workspace:workspaces(id, name, settings)');
     if (!mem || !mem.length) {
       const { error } = await sb.rpc('create_workspace', { p_name: BP.name });
       if (error) throw error;
-      ({ data: mem } = await sb.from('members').select('role, workspace:workspaces(id, name, settings)').limit(1));
+      ({ data: mem } = await sb.from('members').select('role, workspace:workspaces(id, name, settings)'));
     }
-    ws = mem[0].workspace;
+    // מי שצורף לעסק של מישהו אחר עובד שם, ולא בעסק הריק שנוצר לו בכניסה הראשונה
+    const pick = mem.find(m => m.role !== 'owner') || mem[0];
+    ws = pick.workspace; myRole = pick.role;
     DB.settings = ws.settings || {};
+    const { data: tm } = await sb.from('members').select('email, role').eq('workspace_id', ws.id);
+    team = tm || [];
     const { data: recs, error } = await sb.from('records').select('id, table_name, data, created_at, updated_at').eq('workspace_id', ws.id);
     if (error) throw error;
     DB.rows = {};
@@ -702,6 +729,18 @@
       applyTheme();
       render();
       window.addEventListener('hashchange', render);
+      // סנכרון בין מכשירים: בכל חזרה לאפליקציה, וכל חצי דקה כשהיא פתוחה, מושכים שינויים מהענן
+      let syncing = false;
+      const sig = () => JSON.stringify(Object.values(DB.rows).map(list => list.map(r => r.id + r.updated_at).sort()));
+      const busy = () => /\/(new|edit)(\?|$)|fadi\?/.test(location.hash) || /INPUT|TEXTAREA|SELECT/.test(document.activeElement && document.activeElement.tagName) || document.querySelector('[data-lz-form]');
+      const sync = async () => {
+        if (syncing || document.hidden || busy()) return;
+        syncing = true;
+        try { const before = sig(); await loadLive(); if (sig() !== before && !busy()) { const y = window.scrollY; render(); window.scrollTo(0, y); } }
+        catch (_) {} finally { syncing = false; }
+      };
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+      setInterval(sync, 30000);
     } catch (err) {
       root.innerHTML = `<div class="login"><div class="card"><h1>לא הצלחנו להתחבר</h1><p class="muted">${esc(err.message || 'בדקו את החיבור לאינטרנט ונסו שוב.')}</p></div></div>`;
     }
