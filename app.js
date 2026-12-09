@@ -154,7 +154,7 @@
     async remove(tableId, id) {
       // כל מה שנמחק נשמר קודם בסל המחזור, כדי שאפשר יהיה להחזיר אותו
       const old = tableId !== '_trash' && (DB.rows[tableId] || []).find(r => r.id === id);
-      if (old && T(tableId)) {
+      if (old && (T(tableId) || ['fadi_pad', 'install_jobs'].includes(tableId))) {
         const { _sample, ...row } = old;
         await api.save('_trash', { table: tableId, row, deletedAt: new Date().toISOString() });
       }

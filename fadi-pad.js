@@ -56,14 +56,23 @@
 
   function listView() {
     const list = pages();
-    return `${h.top('פנקס לפאדי', 'הזמנות עבודה לתפירה', '#/')}
+    return `<style>.fp-prev{display:flex;align-items:stretch;gap:6px}.fp-prev .item{flex:1;min-width:0}.fp-prev__rm{flex:none;width:48px;border:1.5px solid var(--line);border-radius:14px;background:var(--surface);color:var(--muted);display:grid;place-items:center;cursor:pointer}.fp-prev__rm svg{width:20px;height:20px}</style>${h.top('פנקס לפאדי', 'הזמנות עבודה לתפירה', '#/')}
       <div style="padding:16px 16px 0"><a class="btn btn--primary" style="width:100%" href="#/x/fadi?new=1">${h.icon('plus')}דף חדש לפאדי</a></div>
       <section class="section"><div class="section__head"><h2>דפים קודמים</h2></div>
-        <div class="list">${list.length ? list.map(p => `<a class="item" href="#/x/fadi?id=${esc(p.id)}">
+        <div class="list">${list.length ? list.map(p => `<div class="fp-prev"><a class="item" href="#/x/fadi?id=${esc(p.id)}">
           <span class="item__av" style="font-size:13px;font-weight:800">${esc(p.num)}</span>
           <span class="item__main"><b>${esc(p.customer || 'בלי שם לקוח')}</b><small>${esc(fmtDate(p.date))}${p.fabricType ? ' · ' + esc(p.fabricType) : ''}${p.rows ? ' · ' + p.rows.filter(r => r.h || r.w).length + ' חלונות' : ''}</small></span>
-          <span class="item__end"><small style="${p.sentAt ? 'color:var(--c-green)' : 'color:var(--muted)'}">${p.sentAt ? 'נשלח' : 'טיוטה'}</small></span></a>`).join('') : '<div class="empty"><b>עוד אין דפים</b>לוחצים על "דף חדש לפאדי" כדי למלא את הדף הראשון.</div>'}</div></section>
+          <span class="item__end"><small style="${p.sentAt ? 'color:var(--c-green)' : 'color:var(--muted)'}">${p.sentAt ? 'נשלח' : 'טיוטה'}</small></span></a><button type="button" class="fp-prev__rm" data-fp-rm="${esc(p.id)}" aria-label="מחיקת הדף">${h.icon('trash')}</button></div>`).join('') : '<div class="empty"><b>עוד אין דפים</b>לוחצים על "דף חדש לפאדי" כדי למלא את הדף הראשון.</div>'}</div></section>
+      ${deletedHtml()}
       <div style="height:120px"></div>`;
+  }
+
+  // דפים שנמחקו: שחזור או מחיקה לצמיתות (דרך סל המחזור)
+  function deletedHtml() {
+    const del = window.ViTrash ? ViTrash.of(TABLE) : [];
+    if (!del.length) return '';
+    return `<section class="section"><div class="section__head"><h2>דפים שנמחקו (${del.length})</h2></div>
+      <div style="padding:0 16px">${del.map(ViTrash.card).join('')}</div></section>`;
   }
 
   const chip = (group, v, label, on, extra) => `<button type="button" class="chip-btn ${on ? 'on' : ''}" data-fp-pick="${group}" data-v="${esc(v)}" ${extra || ''}>${label}</button>`;
@@ -153,6 +162,13 @@
     else draft[el.dataset.fp] = el.value;
   });
   app.addEventListener('click', async e => {
+    const rm = e.target.closest('[data-fp-rm]');
+    if (rm) {
+      const p = pages().find(x => x.id === rm.dataset.fpRm);
+      if (!p || !confirm(`למחוק את דף מס׳ ${p.num}? הוא יעבור ל"דפים שנמחקו" ואפשר יהיה לשחזר אותו.`)) return;
+      try { await h.remove(TABLE, p.id); h.toast('הדף נמחק. אפשר לשחזר אותו למטה'); h.render(); } catch (err) { h.toast('המחיקה נכשלה'); }
+      return;
+    }
     if (!onPad()) return;
     const pick = e.target.closest('[data-fp-pick]');
     if (pick) {
