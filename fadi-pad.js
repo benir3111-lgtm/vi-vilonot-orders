@@ -80,8 +80,14 @@
         .fp .opts{display:flex;gap:8px}
         .fp .pleat{flex:1;flex-direction:column;height:auto;padding:10px 6px;gap:4px;border-radius:14px;flex:1 1 0;min-width:0}
         .fp .steif{flex:1 1 0;min-width:0;justify-content:center;height:48px;font-size:18px}
-        .fp .win{display:grid;grid-template-columns:28px 1fr 1fr 96px;gap:8px;align-items:center;padding:6px 0}
-        .fp .win.head{padding:0;font-size:14px;color:var(--muted);font-weight:700;text-align:center}
+        .fp .win{display:grid;grid-template-columns:1fr 1fr 96px;gap:8px;align-items:center}
+        .fp .winbox{padding:12px 0;border-top:1px solid var(--line)}
+        .fp .winbox:first-of-type{border-top:0}
+        .fp .room{display:flex;align-items:center;gap:10px;margin:0 0 8px}
+        .fp .room b{flex:none;width:28px;height:28px;border-radius:50%;background:var(--surface-2,#F4F2EE);display:grid;place-items:center;font-size:14px}
+        .fp .room input{flex:1;min-height:46px;padding:8px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;font-size:17px}
+        .fp .room input:focus{border-color:var(--accent);outline:none}
+        .fp .win.head{padding:0 0 4px;font-size:14px;color:var(--muted);font-weight:700;text-align:center}
         .fp .win b{text-align:center;color:var(--muted)}
         .fp .half{display:flex;border:1.5px solid var(--line);border-radius:12px;overflow:hidden;height:52px}
         .fp .half button{flex:1;border:0;background:var(--surface);font:inherit;font-size:15px;font-weight:700;color:var(--muted);cursor:pointer}
@@ -94,8 +100,7 @@
       <div class="fp">
         <section class="card set">
           <div class="f"><label for="fp-c">שם הלקוח</label><input id="fp-c" data-fp="customer" list="fp-custs" value="${esc(d.customer)}" autocomplete="off"><datalist id="fp-custs">${custOpts}</datalist></div>
-          <div class="f"><label for="fp-d">תאריך</label><input id="fp-d" type="date" data-fp="date" value="${esc(d.date)}"></div>
-          <div class="f" style="margin:0"><label for="fp-x">הערה</label><input id="fp-x" data-fp="extra" value="${esc(d.extra)}" placeholder="למשל: סלון וחדר שינה"></div>
+          <div class="f" style="margin:0"><label for="fp-d">תאריך</label><input id="fp-d" type="date" data-fp="date" value="${esc(d.date)}"></div>
         </section>
 
         <section class="card set"><h3>סוג הקפל</h3>
@@ -105,9 +110,9 @@
         </section>
 
         <section class="card set"><h3>מידות (בס״מ)</h3>
-          <div class="win head"><span></span><span>גובה</span><span>רוחב</span><span>חצי</span></div>
-          ${d.rows.map((r, i) => `<div class="win"><b>${i + 1}</b>${num('h', r.h, 'גובה', i)}${num('w', r.w, 'רוחב', i)}
-            <div class="half"><button type="button" class="${r.half === 'כן' ? 'on' : ''}" data-fp-half="${i}" data-v="כן">כן</button><button type="button" class="${r.half === 'לא' ? 'on' : ''}" data-fp-half="${i}" data-v="לא">לא</button></div></div>`).join('')}
+          <div class="win head"><span>גובה</span><span>רוחב</span><span>חצי</span></div>
+          ${d.rows.map((r, i) => `<div class="winbox"><div class="room"><b>${i + 1}</b><input data-fp="room" data-i="${i}" value="${esc(r.room || '')}" placeholder="איזה חדר? למשל: סלון" aria-label="חדר ${i + 1}"></div><div class="win">${num('h', r.h, 'גובה', i)}${num('w', r.w, 'רוחב', i)}
+            <div class="half"><button type="button" class="${r.half === 'כן' ? 'on' : ''}" data-fp-half="${i}" data-v="כן">כן</button><button type="button" class="${r.half === 'לא' ? 'on' : ''}" data-fp-half="${i}" data-v="לא">לא</button></div></div></div>`).join('')}
           ${d.rows.length < MAX_ROWS ? `<button type="button" class="btn btn--ghost btn--sm" style="margin-top:8px" data-fp-addrow>${h.icon('plus')}עוד חלון</button>` : ''}
         </section>
 
@@ -162,7 +167,7 @@
       half.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === r.half));
       return;
     }
-    if (e.target.closest('[data-fp-addrow]')) { draft.rows.push({ half: '', h: '', w: '' }); h.render(); setTimeout(() => { const ins = app.querySelectorAll('[data-fp="h"]'); ins[ins.length - 1]?.focus(); }, 0); return; }
+    if (e.target.closest('[data-fp-addrow]')) { draft.rows.push({ room: '', half: '', h: '', w: '' }); h.render(); setTimeout(() => { const ins = app.querySelectorAll('[data-fp="room"]'); ins[ins.length - 1]?.focus(); }, 0); return; }
     const btn = e.target.closest('[data-fp-save],[data-fp-send],[data-fp-pdf]');
     if (!btn) return;
     btn.disabled = true;
@@ -183,7 +188,7 @@
   }
   async function save(extra) {
     if (!draft.num) draft.num = String(nextNum());
-    draft.rows = draft.rows.filter((r, i) => i === 0 || r.h || r.w || r.half);
+    draft.rows = draft.rows.filter((r, i) => i === 0 || r.h || r.w || r.half || r.room);
     Object.assign(draft, extra || {});
     await h.save(TABLE, JSON.parse(JSON.stringify(draft)));
     const q = '#/x/fadi?id=' + draft.id;
@@ -198,8 +203,8 @@
     if (d.extra) L.push(d.extra);
     if (d.pleat) L.push(`קפל: ${d.pleat}`);
     if (d.steif) L.push(`שטייף: ${d.steif}`);
-    const rows = d.rows.filter(r => r.h || r.w);
-    if (rows.length) { L.push(''); rows.forEach((r, i) => L.push(`${i + 1}. גובה ${r.h || '-'} · רוחב ${r.w || '-'}${r.half ? ` · חצי: ${r.half}` : ''}`)); }
+    const rows = d.rows.filter(r => r.h || r.w || r.room);
+    if (rows.length) { L.push(''); rows.forEach((r, i) => L.push(`${i + 1}. ${r.room ? r.room + ': ' : ''}גובה ${r.h || '-'} · רוחב ${r.w || '-'}${r.half ? ` · חצי: ${r.half}` : ''}`)); }
     const pm = [d.p && `פי ${d.p}`, d.s && `סיכה ${d.s}`, d.m && `מכפלת ${d.m}`].filter(Boolean).join(' · ');
     if (pm) { L.push(''); L.push(pm); }
     if (d.qty) L.push(`כמות הבד: ${d.qty}`);
@@ -264,6 +269,7 @@
       T('כן', 557, y); T('/', 557 - wKen, y); T('לא', 557 - wKen - wSl, y);
       if (r.half === 'כן') ring(557 - wKen / 2, y - 6, wKen / 2 + 6, 12);
       if (r.half === 'לא') ring(557 - wKen - wSl - wLo / 2, y - 6, wLo / 2 + 6, 12);
+      if (r.room) { const keep = ctx.font; F(16, 600); ctx.fillStyle = BLUE; ctx.textAlign = 'right'; ctx.fillText(r.room, 500, y, 112); ctx.font = keep; }
       F(15); T('h', 265, y, 'right'); line(278, 376, y + 3); fill(r.h, 278, 376, y + 3);
       T('w', 72, y, 'right'); line(85, 183, y + 3); fill(r.w, 85, 183, y + 3);
     }
