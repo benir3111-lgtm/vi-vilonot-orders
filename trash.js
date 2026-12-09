@@ -38,8 +38,8 @@
     if (location.hash.replace(/\?.*$/, '') !== '#/t/orders') return;
     const n = (h.rows._trash || []).filter(e => e.table === 'orders').length;
     const list = document.querySelector('#app .list');
-    if (!n || !list || document.querySelector('.trash-link')) return;
-    list.insertAdjacentHTML('afterend', `<a class="trash-link" href="#/x/trash">${h.icon('trash')}הזמנות שנמחקו (${n}) · אפשר להחזיר</a>`);
+    if (!list || document.querySelector('.trash-link')) return;
+    list.insertAdjacentHTML('afterend', `<a class="trash-link" href="#/x/trash">${h.icon('trash')}${n ? `הזמנות שנמחקו (${n}) · אפשר להחזיר` : 'סל מחזור · הזמנות שנמחקו'}</a>`);
   }
   const st = document.createElement('style');
   st.textContent = `.trash-link{display:flex;align-items:center;justify-content:center;gap:8px;margin:18px auto 8px;padding:12px;color:var(--muted);font-weight:700;font-size:15px;text-decoration:none}

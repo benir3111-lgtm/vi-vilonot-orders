@@ -439,7 +439,7 @@
     // כשאין כפתור "עוד" בסרגל, הרשימות הנוספות מופיעות כאן
     const extraLists = BP.hideMore ? BP.tables.filter(t => !navTables().includes(t)) : [];
     return `${topHtml('הגדרות')}
-      ${(DB.rows._trash || []).length ? `<section class="card set"><h3>סל מחזור</h3><div class="list" style="margin:0"><a class="item" href="#/x/trash"><span class="item__av">${icon('trash')}</span><span class="item__main"><b>דברים שנמחקו</b><small>${DB.rows._trash.length} פריטים. אפשר להחזיר אותם</small></span></a></div></section>` : ''}
+      ${`<section class="card set"><h3>סל מחזור</h3><div class="list" style="margin:0"><a class="item" href="#/x/trash"><span class="item__av">${icon('trash')}</span><span class="item__main"><b>דברים שנמחקו</b><small>${(DB.rows._trash || []).length ? `${DB.rows._trash.length} פריטים. אפשר להחזיר אותם` : 'ריק. כל מה שנמחק מגיע לכאן'}</small></span></a></div></section>`}
       ${extraLists.length ? `<section class="card set"><h3>רשימות נוספות</h3><div class="list" style="margin:0">${extraLists.map(t => `<a class="item" href="#/t/${t.id}"><span class="item__av">${icon(t.icon || 'list')}</span><span class="item__main"><b>${esc(t.label)}</b><small>${(DB.rows[t.id] || []).length} ${esc(t.label)}</small></span></a>`).join('')}</div></section>` : ''}
       <section class="card set"><h3>העסק</h3>
         <div class="f"><label for="s-name">שם המערכת</label><input id="s-name" data-setting="name" value="${esc(DB.settings.name || BP.name)}"></div>
