@@ -45,10 +45,13 @@
   let editing = null; // מזהה משימה בעריכה, או 'new'
   LazyApp.view('install', params => {
     const today = startOfDay(new Date());
-    const day = params.get('d') || ymd(today);
+    // בשבת לא עובדים: אם היום שבת, מתחילים מיום ראשון
+    const firstWork = new Date(today); if (firstWork.getDay() === 6) firstWork.setDate(firstWork.getDate() + 1);
+    const day = params.get('d') || ymd(firstWork);
     const dayD = parseYmd(day) || today;
     const list = jobsOf(day);
-    const next = Array.from({ length: 7 }, (_, i) => { const d = new Date(today); d.setDate(d.getDate() + i); return d; });
+    const next = [];
+    for (let i = 0; next.length < 7; i++) { const d = new Date(today); d.setDate(d.getDate() + i); if (d.getDay() !== 6) next.push(d); }
     const inst = installer();
     const st = h.field(h.table('orders'), 'status');
     const colorOf = v => { const x = st && (st.options || []).find(y => y.v === v); return x ? x.color : 'gray'; };
