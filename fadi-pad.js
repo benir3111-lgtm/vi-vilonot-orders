@@ -19,6 +19,7 @@
   const fmtDate = v => { const d = new Date(v); return v && !isNaN(d) ? d.toLocaleDateString('he-IL') : ''; };
   const custName = id => { const c = (h.rows.customers || []).find(x => x.id === id); return c ? c.name : ''; };
   const esc = h.esc;
+  const fabrics = () => { const f = h.field && h.field(h.table('orders'), 'fabric'); return ((f && f.options) || []).filter(x => x !== 'אחר'); };
 
   // ---------- אייקונים של סוגי הקפל, כמו בפנקס ----------
   const pleatSvg = v => v === 'אמריקאי'
@@ -117,7 +118,7 @@
           </div>
           <div class="two" style="margin-top:14px">
             <div class="f"><label for="fp-q">כמות הבד</label><input id="fp-q" data-fp="qty" value="${esc(d.qty)}" placeholder="למשל: 12 מטר"></div>
-            <div class="f"><label for="fp-t">סוג הבד</label><input id="fp-t" data-fp="fabricType" value="${esc(d.fabricType)}" placeholder="למשל: פשתן"></div>
+            <div class="f"><label for="fp-t">סוג הבד</label><input id="fp-t" data-fp="fabricType" list="fp-fabs" value="${esc(d.fabricType)}" placeholder="למשל: פשתן" autocomplete="off"><datalist id="fp-fabs">${fabrics().map(x => `<option value="${esc(x)}">`).join('')}</datalist></div>
           </div>
         </section>
 
