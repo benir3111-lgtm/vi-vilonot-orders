@@ -244,14 +244,14 @@
     const parts = path.split('/').filter(Boolean);
     return { parts, params: new URLSearchParams(query || '') };
   }
-  const extraNav = () => (BP.extraNav || []).slice(0, 1);
+  const extraNav = () => (BP.extraNav || []).slice(0, BP.nav ? 4 : 1);
   // אפשר לקבוע בקובץ המבנה אילו טבלאות יופיעו בסרגל התחתון: nav: ['orders', 'customers']
   const navTables = () => BP.nav ? BP.nav.map(id => BP.tables.find(t => t.id === id)).filter(Boolean) : BP.tables.slice(0, 3 - extraNav().length);
   function navHtml(active) {
     const items = [{ href: '#/', icon: 'home', label: 'בית', key: 'home' }]
       .concat(navTables().map(t => ({ href: `#/t/${t.id}`, icon: t.icon || 'list', label: t.label, key: t.id })))
       .concat(extraNav().map(n => ({ href: `#/x/${n.view}`, icon: n.icon || 'chart', label: n.label, key: 'x-' + n.view })))
-      .concat(BP.tables.length > navTables().length ? [{ href: '#/more', icon: 'list', label: 'עוד', key: 'more' }] : [])
+      .concat(!BP.hideMore && BP.tables.length > navTables().length ? [{ href: '#/more', icon: 'list', label: 'עוד', key: 'more' }] : [])
       .concat([{ href: '#/settings', icon: 'settings', label: 'הגדרות', key: 'settings' }]);
     return `<nav class="nav${items.length > 6 ? ' nav--many' : ''}" aria-label="ניווט">${items.map(i => `<a href="${i.href}" class="${i.key === active ? 'on' : ''}" aria-label="${esc(i.label)}">${icon(i.icon)}<span>${esc(i.label)}</span></a>`).join('')}</nav>`;
   }
@@ -429,7 +429,10 @@
     const theme = document.documentElement.dataset.theme;
     const accent = DB.settings.accent || BP.brand?.accent || getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
     const hasSamples = BP.tables.some(t => (DB.rows[t.id] || []).some(r => r._sample));
+    // כשאין כפתור "עוד" בסרגל, הרשימות הנוספות מופיעות כאן
+    const extraLists = BP.hideMore ? BP.tables.filter(t => !navTables().includes(t)) : [];
     return `${topHtml('הגדרות')}
+      ${extraLists.length ? `<section class="card set"><h3>רשימות נוספות</h3><div class="list" style="margin:0">${extraLists.map(t => `<a class="item" href="#/t/${t.id}"><span class="item__av">${icon(t.icon || 'list')}</span><span class="item__main"><b>${esc(t.label)}</b><small>${(DB.rows[t.id] || []).length} ${esc(t.label)}</small></span></a>`).join('')}</div></section>` : ''}
       <section class="card set"><h3>העסק</h3>
         <div class="f"><label for="s-name">שם המערכת</label><input id="s-name" data-setting="name" value="${esc(DB.settings.name || BP.name)}"></div>
         <div class="f"><label for="s-owner">השם שלך</label><input id="s-owner" data-setting="owner" value="${esc(DB.settings.owner || BP.owner || '')}"></div>
