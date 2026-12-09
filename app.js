@@ -453,6 +453,7 @@
       ${LIVE && myRole === 'owner' ? `<section class="card set"><h3>צוות: מי עוד רואה את המערכת</h3>
         <p class="muted">מוסיפים כאן את המייל של מי שצריך לעבוד איתך. הוא נכנס לאפליקציה עם המייל הזה, ורואה ומעדכן את אותן הזמנות.</p>
         <div class="list" style="margin:0 0 12px">${team.map(m => `<div class="item"><span class="item__main"><b class="ltr" style="text-align:right">${esc(m.email)}</b><small>${m.role === 'owner' ? 'בעל העסק' : 'שותף'}</small></span>${m.role !== 'owner' ? `<span class="item__end"><button class="btn btn--ghost btn--sm" data-team-rm="${esc(m.email)}">הסרה</button></span>` : ''}</div>`).join('')}</div>
+        <label style="display:flex;gap:10px;align-items:center;margin:0 0 14px;font-weight:700;cursor:pointer"><input type="checkbox" data-open-join ${DB.settings.openJoin ? 'checked' : ''} style="width:22px;height:22px">כל מי שנכנס לאפליקציה מצטרף לעסק אוטומטית</label>
         <div class="f"><label for="s-team">מייל להוספה</label><input id="s-team" type="email" inputmode="email" dir="ltr" placeholder="name@gmail.com"></div>
         <button class="btn btn--primary btn--sm" data-team-add>${icon('plus')}הוספה לצוות</button>
       </section>` : ''}
@@ -587,6 +588,8 @@
   });
 
   root.addEventListener('change', async e => {
+    const oj = e.target.closest('[data-open-join]');
+    if (oj) { try { await api.saveSettings({ openJoin: oj.checked }); toast(oj.checked ? 'מעכשיו כל מי שנכנס מצטרף לעסק' : 'ההצטרפות סגורה. רק מי שבצוות נכנס'); } catch (err) { toast('השמירה נכשלה'); } return; }
     const ps = e.target.closest('[data-photos]');
     if (ps && ps.files.length) {
       const box = ps.closest('.photos-in'), hidden = box.querySelector('input[type=hidden]'), grid = box.querySelector('.photo-grid');
@@ -690,6 +693,8 @@
     }, { once: true });
   }
   async function loadLive() {
+    // אם בעל העסק פתח את ההצטרפות לכולם, מי שנכנס מצטרף לעסק שלו (בלי לפתוח עסק ריק משלו)
+    try { await sb.rpc('join_open_workspace'); } catch (_) {}
     let { data: mem } = await sb.from('members').select('role, workspace:workspaces(id, name, settings)');
     if (!mem || !mem.length) {
       const { error } = await sb.rpc('create_workspace', { p_name: BP.name });
