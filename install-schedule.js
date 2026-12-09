@@ -1,86 +1,234 @@
-// לו"ז התקנות: כל ההתקנות הקרובות לפי ימים, עם ניווט וחיוג ללקוח,
-// ומתחת ההזמנות שמוכנות או בתפירה ועוד אין להן תאריך התקנה.
+// לו"ז למתקין: בוחרים יום, ממלאים משימות (מי, איפה, קומה, דירה, טלפונים, מה לעשות),
+// וההתקנות מההזמנות של אותו יום נכנסות לבד. בלחיצה אחת כל הלו"ז של היום נשלח למתקין בוואטסאפ.
 (function () {
   'use strict';
   const h = window.LazyApp && LazyApp.helpers;
   if (!h) return;
+  const JOBS = 'install_jobs';
+  const SET = 'installer';
   const esc = h.esc;
   const rows = id => h.rows[id] || [];
+  const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
   const custOf = o => rows('customers').find(c => c.id === o.customer) || {};
   const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
-  const dayKey = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const parseYmd = s => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
   const startOfDay = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
   const timeTxt = v => /T\d\d:\d\d|\s\d\d:\d\d/.test(String(v || '')) ? new Date(v).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) : '';
-  const hebDate = d => (window.ViOrder && ViOrder.hebDate ? ' · ' + ViOrder.hebDate(d) : '');
+  const hebDate = d => (window.ViOrder && ViOrder.hebDate ? ViOrder.hebDate(d) : '');
   const waNum = p => { let n = String(p || '').replace(/\D/g, ''); if (n.startsWith('0')) n = '972' + n.slice(1); return n; };
+  const telHref = p => 'tel:' + String(p || '').replace(/[^\d+]/g, '');
+  const installer = () => rows(SET)[0] || {};
 
-  function dayTitle(d) {
-    const today = startOfDay(new Date());
-    const diff = Math.round((startOfDay(d) - today) / 86400000);
+  function dayLabel(d, short) {
+    const diff = Math.round((startOfDay(d) - startOfDay(new Date())) / 86400000);
     const date = `${d.getDate()}.${d.getMonth() + 1}`;
-    if (diff === 0) return `היום · יום ${DAYS[d.getDay()]} ${date}`;
-    if (diff === 1) return `מחר · יום ${DAYS[d.getDay()]} ${date}`;
-    return `יום ${DAYS[d.getDay()]} · ${date}${hebDate(d)}`;
+    if (short) return diff === 0 ? 'היום' : diff === 1 ? 'מחר' : `${DAYS[d.getDay()].replace('יום ', '')} ${date}`;
+    const name = `יום ${DAYS[d.getDay()]} ${date}`;
+    return diff === 0 ? `היום · ${name}` : diff === 1 ? `מחר · ${name}` : name;
   }
 
-  function entry(o) {
-    const c = custOf(o);
-    const t = h.table('orders');
-    const st = h.field(t, 'status');
-    const color = st && (st.options || []).find(x => x.v === o.status);
-    const place = [c.address, c.area].filter(Boolean).join(', ');
-    const windows = String(o.sizes || '').split('\n').filter(s => s.trim()).length;
-    return `<section class="card set inst">
-      <a class="inst__main" href="#/t/orders/${esc(o.id)}">
-        <span class="inst__time ltr">${esc(timeTxt(o.install) || '—')}</span>
-        <span class="inst__body"><b>${esc(c.name || 'לקוח')}</b>
-          <small>${[place, o.fabric, windows ? windows + ' חלונות' : ''].filter(Boolean).map(esc).join(' · ')}</small>
-          ${o.status ? `<span class="status" style="--c:var(--c-${color ? color.color : 'gray'})">${esc(o.status)}</span>` : ''}</span>
-      </a>
-      ${place || c.phone ? `<div class="inst__acts">
-        ${place ? `<a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent(place)}&navigate=yes">${h.icon('map')}ניווט</a>` : ''}
-        ${c.phone ? `<a class="btn btn--ghost btn--sm" href="tel:${esc(String(c.phone).replace(/[^\d+]/g, ''))}">${h.icon('phone')}חיוג</a>` : ''}
-        ${c.phone ? `<a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="https://wa.me/${waNum(c.phone)}">${h.icon('chat')}וואטסאפ</a>` : ''}
-      </div>` : ''}
+  // כל המשימות של יום: משימות שמילאת + התקנות מההזמנות שנקבעו לאותו יום
+  function jobsOf(day) {
+    const manual = rows(JOBS).filter(j => j.date === day).map(j => ({ ...j, kind: 'job' }));
+    const fromOrders = rows('orders').filter(o => o.status !== 'לא רלוונטי' && o.install && ymd(new Date(o.install)) === day).map(o => {
+      const c = custOf(o);
+      const sizes = String(o.sizes || '').split('\n').map(s => s.trim()).filter(Boolean);
+      return { kind: 'order', id: 'o-' + o.id, orderId: o.id, time: timeTxt(o.install), name: c.name || 'לקוח', address: c.address || '', city: c.area || '', phone: c.phone || '', task: [`התקנה${o.fabric && o.fabric !== 'אחר' ? ' ' + o.fabric : ''}`].concat(sizes).join('\n'), status: o.status };
+    });
+    return fromOrders.concat(manual).sort((a, b) => (a.time || '99').localeCompare(b.time || '99') || (a.order || 0) - (b.order || 0));
+  }
+  const place = j => [j.address, j.city].filter(Boolean).join(', ');
+  const where = j => [place(j), j.floor && `קומה ${j.floor}`, j.apt && `דירה ${j.apt}`].filter(Boolean).join(' · ');
+
+  // ---------- המסך ----------
+  let editing = null; // מזהה משימה בעריכה, או 'new'
+  LazyApp.view('install', params => {
+    const today = startOfDay(new Date());
+    const day = params.get('d') || ymd(today);
+    const dayD = parseYmd(day) || today;
+    const list = jobsOf(day);
+    const next = Array.from({ length: 7 }, (_, i) => { const d = new Date(today); d.setDate(d.getDate() + i); return d; });
+    const inst = installer();
+    const st = h.field(h.table('orders'), 'status');
+    const colorOf = v => { const x = st && (st.options || []).find(y => y.v === v); return x ? x.color : 'gray'; };
+    const waiting = rows('orders').filter(o => ['בתפירה', 'מוכן להתקנה'].includes(o.status) && !(o.install && new Date(o.install) >= today));
+    const later = []; // ימים קרובים אחרי השבוע המוצג, שיש בהם משימות
+    for (let i = 7; i < 60; i++) { const d = new Date(today); d.setDate(d.getDate() + i); const n = jobsOf(ymd(d)).length; if (n) later.push({ d, n }); }
+
+    return `${h.top('לו״ז למתקין', dayLabel(dayD) + (hebDate(dayD) ? ' · ' + hebDate(dayD) : ''))}
+      <style>
+        .lz{padding:0 16px}
+        .lz-days{display:flex;gap:8px;overflow-x:auto;margin:12px -16px 0;padding:2px 16px 6px;scrollbar-width:none}
+        .lz-days::-webkit-scrollbar{display:none}
+        .lz-days a{flex:none;display:grid;justify-items:center;gap:2px;min-width:64px;padding:8px 10px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--text);text-decoration:none;font-weight:700;font-size:14px}
+        .lz-days a.on{background:var(--accent);color:var(--on-accent);border-color:transparent}
+        .lz-days a i{font-style:normal;font-size:12px;opacity:.75}
+        .lz-days label{flex:none;display:grid;place-items:center;min-width:64px;padding:0 10px;border:1px dashed var(--line);border-radius:14px;font-size:13px;color:var(--muted);position:relative;cursor:pointer}
+        .lz-days label input{position:absolute;inset:0;opacity:0;cursor:pointer}
+        .job{padding:14px 16px;margin:12px 0 0}
+        .job.done{opacity:.55}
+        .job__head{display:flex;gap:12px;align-items:flex-start}
+        .job__n{flex:none;width:34px;height:34px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-weight:800}
+        .job__body{display:grid;gap:3px;min-width:0;flex:1}
+        .job__body b{font-size:18px}
+        .job__body small{color:var(--muted);font-size:15px}
+        .job__task{white-space:pre-wrap;margin-top:6px;padding:10px 12px;border-radius:12px;background:var(--surface-2,#F4F2EE);font-size:16px;line-height:1.5}
+        .job__done{flex:none;display:grid;justify-items:center;gap:2px;width:54px;padding:6px 0;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;font-size:12px;font-weight:700;color:var(--muted);cursor:pointer}
+        .job__done .i{width:20px;height:20px}
+        .job__done.on{background:var(--c-green,#16a34a);border-color:transparent;color:#fff}
+        .job{overflow:hidden}
+        .job__acts{display:flex;gap:6px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+        .job__acts .btn{flex:1 1 0;min-width:0;padding-inline:6px;gap:4px}
+        .lz .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+        .lz .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+        .lz .f{margin:0 0 12px}
+        .lz-send{margin-top:16px}
+      </style>
+      <div class="lz">
+        <div class="lz-days" role="tablist">
+          ${next.map(d => { const k = ymd(d), n = jobsOf(k).length; return `<a href="#/x/install?d=${k}" class="${k === day ? 'on' : ''}">${esc(dayLabel(d, true))}<i>${n ? n + ' משימות' : '—'}</i></a>`; }).join('')}
+          <label>תאריך אחר<input type="date" data-lz-pick value="${esc(day)}" aria-label="בחירת תאריך אחר"></label>
+        </div>
+
+        ${list.length ? list.map((j, i) => editing === j.id && j.kind === 'job' ? formCard(j, day) : jobCard(j, i, colorOf)).join('') : `<div class="empty" style="margin:16px 0"><b>אין עדיין משימות ל${esc(dayLabel(dayD, true) === 'היום' ? 'היום' : 'יום הזה')}</b>מוסיפים משימה, וגם התקנות מההזמנות של היום הזה מופיעות כאן לבד.</div>`}
+
+        ${editing === 'new' ? formCard({}, day) : `<button type="button" class="btn btn--ghost" style="width:100%;margin-top:14px" data-lz-new>${h.icon('plus')}הוספת משימה</button>`}
+
+        ${list.length ? `<section class="card set lz-send">
+          <h3>שליחה למתקין</h3>
+          <div class="f"><label for="lz-ph">הטלפון של המתקין</label><input id="lz-ph" type="tel" inputmode="tel" data-lz-phone value="${esc(inst.phone || '')}" placeholder="05X-XXXXXXX"></div>
+          <button type="button" class="btn btn--primary" style="width:100%" data-lz-send="${esc(day)}">${h.icon('chat')}שליחת הלו״ז בוואטסאפ</button>
+        </section>` : ''}
+
+        ${later.length ? `<section class="section" style="margin-inline:-16px"><div class="section__head"><h2>בהמשך</h2></div><div class="list">${later.map(x => `<a class="item" href="#/x/install?d=${ymd(x.d)}"><span class="item__main"><b>${esc(dayLabel(x.d))}</b><small>${esc(hebDate(x.d))}</small></span><span class="item__end"><small>${x.n} משימות</small></span></a>`).join('')}</div></section>` : ''}
+
+        ${waiting.length ? `<section class="section" style="margin-inline:-16px"><div class="section__head"><h2>הזמנות שמחכות לתאריך התקנה</h2></div>
+          <div class="list">${waiting.map(o => { const c = custOf(o); return `<a class="item" href="#/t/orders/${esc(o.id)}/edit">
+            <span class="item__main"><b>${esc(c.name || 'לקוח')}</b><small>${[c.area, o.fabric].filter(Boolean).map(esc).join(' · ')}</small></span>
+            <span class="item__end"><span class="status" style="--c:var(--c-${colorOf(o.status)})">${esc(o.status)}</span><small>לקבוע תאריך</small></span></a>`; }).join('')}</div></section>` : ''}
+      </div>
+      <div style="height:120px"></div>`;
+  });
+
+  function jobCard(j, i, colorOf) {
+    const pl = place(j);
+    return `<section class="card set job ${j.done ? 'done' : ''}">
+      <div class="job__head"><span class="job__n">${i + 1}</span>
+        <div class="job__body">
+          <b>${esc(j.name || 'משימה')}${j.time ? ` <span class="ltr" style="color:var(--accent)">· ${esc(j.time)}</span>` : ''}</b>
+          ${where(j) ? `<small>${esc(where(j))}</small>` : ''}
+          ${[j.phone, j.phone2].filter(Boolean).length ? `<small class="ltr" style="text-align:right">${[j.phone, j.phone2].filter(Boolean).map(esc).join(' · ')}</small>` : ''}
+          ${j.kind === 'order' && j.status ? `<span class="status" style="--c:var(--c-${colorOf(j.status)});justify-self:start">${esc(j.status)}</span>` : ''}
+          ${j.task ? `<div class="job__task">${esc(j.task)}</div>` : ''}
+        </div>
+        ${j.kind === 'job' ? `<button type="button" class="job__done ${j.done ? 'on' : ''}" data-lz-done="${esc(j.id)}" aria-label="${j.done ? 'בוצע. לחיצה מבטלת' : 'סימון שבוצע'}">${h.icon('check')}<span>${j.done ? 'בוצע' : 'בוצע?'}</span></button>` : ''}
+      </div>
+      <div class="job__acts">
+        ${pl ? `<a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent(pl)}&navigate=yes">${h.icon('map')}ניווט</a>` : ''}
+        ${j.phone ? `<a class="btn btn--ghost btn--sm" href="${esc(telHref(j.phone))}">${h.icon('phone')}חיוג</a>` : ''}
+        ${j.kind === 'order'
+          ? `<a class="btn btn--ghost btn--sm" href="#/t/orders/${esc(j.orderId)}">${h.icon('file')}ההזמנה</a>`
+          : `<button type="button" class="btn btn--ghost btn--sm" data-lz-edit="${esc(j.id)}">${h.icon('edit')}עריכה</button>
+`}
+      </div>
     </section>`;
   }
 
-  LazyApp.view('install', () => {
-    const today = startOfDay(new Date());
-    const live = rows('orders').filter(o => o.status !== 'לא רלוונטי');
-    const upcoming = live.filter(o => o.install && !isNaN(new Date(o.install)) && new Date(o.install) >= today)
-      .sort((a, b) => new Date(a.install) - new Date(b.install));
-    const groups = [];
-    upcoming.forEach(o => {
-      const d = new Date(o.install), k = dayKey(d);
-      let g = groups.find(x => x.k === k);
-      if (!g) { g = { k, d, list: [] }; groups.push(g); }
-      g.list.push(o);
-    });
-    const waiting = live.filter(o => ['בתפירה', 'מוכן להתקנה'].includes(o.status) && !(o.install && new Date(o.install) >= today));
-    const st = h.field(h.table('orders'), 'status');
-    const colorOf = v => { const x = st && (st.options || []).find(y => y.v === v); return x ? x.color : 'gray'; };
+  function formCard(j, day) {
+    const custOpts = rows('customers').map(c => `<option value="${esc(c.name || '')}">`).join('');
+    return `<section class="card set job" data-lz-form="${esc(j.id || 'new')}">
+      <h3 style="margin:0 0 12px">${j.id ? 'עריכת משימה' : 'משימה חדשה'}</h3>
+      <div class="f"><label for="lz-name">מי / איפה</label><input id="lz-name" data-k="name" list="lz-custs" value="${esc(j.name || '')}" placeholder="רותי גרינברג" autocomplete="off"><datalist id="lz-custs">${custOpts}</datalist></div>
+      <div class="grid2">
+        <div class="f"><label for="lz-addr">רחוב ומספר</label><input id="lz-addr" data-k="address" value="${esc(j.address || '')}" placeholder="דנגור 12"></div>
+        <div class="f"><label for="lz-city">עיר</label><input id="lz-city" data-k="city" value="${esc(j.city || '')}" placeholder="בני ברק"></div>
+      </div>
+      <div class="grid3">
+        <div class="f"><label for="lz-floor">קומה</label><input id="lz-floor" data-k="floor" inputmode="numeric" value="${esc(j.floor || '')}"></div>
+        <div class="f"><label for="lz-apt">דירה</label><input id="lz-apt" data-k="apt" inputmode="numeric" value="${esc(j.apt || '')}"></div>
+        <div class="f"><label for="lz-time">שעה</label><input id="lz-time" data-k="time" type="time" value="${esc(j.time || '')}"></div>
+      </div>
+      <div class="grid2">
+        <div class="f"><label for="lz-ph1">טלפון</label><input id="lz-ph1" data-k="phone" type="tel" inputmode="tel" value="${esc(j.phone || '')}"></div>
+        <div class="f"><label for="lz-ph2">טלפון נוסף</label><input id="lz-ph2" data-k="phone2" type="tel" inputmode="tel" value="${esc(j.phone2 || '')}"></div>
+      </div>
+      <div class="f"><label for="lz-task">מה לעשות</label><textarea id="lz-task" data-k="task" rows="3" placeholder="להתקין מסילות 2.30 ו-3.90">${esc(j.task || '')}</textarea></div>
+      <div class="grid2">
+        <button type="button" class="btn btn--primary" data-lz-save="${esc(day)}">${h.icon('check')}שמירה</button>
+        <button type="button" class="btn btn--ghost" data-lz-cancel>ביטול</button>
+      </div>
+      ${j.id ? `<button type="button" class="btn btn--ghost btn--sm" style="margin-top:10px;color:var(--c-red)" data-lz-del="${esc(j.id)}">${h.icon('trash')}מחיקת המשימה</button>` : ''}
+    </section>`;
+  }
 
-    return `${h.top('לו״ז התקנות', upcoming.length ? `${upcoming.length} התקנות קרובות` : 'אין התקנות קרובות')}
-      <style>
-        .inst{padding:14px 16px;margin:10px 16px 0}
-        .inst__main{display:flex;gap:14px;align-items:flex-start;text-decoration:none;color:inherit}
-        .inst__time{flex:none;min-width:58px;padding:8px 0;border-radius:12px;background:var(--accent);color:var(--on-accent);font-weight:800;font-size:18px;text-align:center}
-        .inst__body{display:grid;gap:4px;min-width:0}
-        .inst__body b{font-size:18px}
-        .inst__body small{color:var(--muted);font-size:15px}
-        .inst__body .status{justify-self:start}
-        .inst__acts{display:flex;gap:6px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
-        .inst__acts .btn{flex:1 1 0;min-width:0;padding-inline:6px;gap:4px}
-        .inst-day{margin:22px 20px 0;font-size:17px;font-weight:800}
-        .inst-day.today{color:var(--accent)}
-      </style>
-      ${groups.length ? groups.map(g => `<h2 class="inst-day ${dayKey(g.d) === dayKey(today) ? 'today' : ''}">${esc(dayTitle(g.d))}</h2>${g.list.map(entry).join('')}`).join('')
-        : '<div class="empty" style="margin:16px"><b>אין התקנות קרובות</b>כשתקבע תאריך התקנה בהזמנה, היא תופיע כאן.</div>'}
-      ${waiting.length ? `<section class="section"><div class="section__head"><h2>מחכות לתאריך התקנה</h2></div>
-        <div class="list">${waiting.map(o => { const c = custOf(o); return `<a class="item" href="#/t/orders/${esc(o.id)}/edit">
-          <span class="item__main"><b>${esc(c.name || 'לקוח')}</b><small>${[c.area, o.fabric].filter(Boolean).map(esc).join(' · ')}</small></span>
-          <span class="item__end"><span class="status" style="--c:var(--c-${colorOf(o.status)})">${esc(o.status)}</span><small>לקבוע תאריך</small></span></a>`; }).join('')}</div></section>` : ''}
-      <div style="height:120px"></div>`;
+  // ---------- הודעת הוואטסאפ למתקין ----------
+  function message(day) {
+    const d = parseYmd(day);
+    const list = jobsOf(day).filter(j => !j.done);
+    const L = [`*לו״ז ל${dayLabel(d).replace(/^היום · |^מחר · /, '')}*`];
+    list.forEach((j, i) => {
+      L.push('');
+      L.push(`*${i + 1}. ${j.name || 'משימה'}*${j.time ? ` · ${j.time}` : ''}`);
+      if (where(j)) L.push(where(j));
+      if (j.phone) L.push(`טלפון: ${j.phone}`);
+      if (j.phone2) L.push(`טלפון נוסף: ${j.phone2}`);
+      if (j.task) L.push(j.task);
+      if (place(j)) L.push(`ניווט: https://waze.com/ul?q=${encodeURIComponent(place(j))}&navigate=yes`);
+    });
+    return L.join('\n');
+  }
+
+  // ---------- פעולות ----------
+  const app = document.getElementById('app');
+  const onLz = () => location.hash.startsWith('#/x/install');
+  app.addEventListener('change', e => {
+    if (!onLz()) return;
+    const pick = e.target.closest('[data-lz-pick]');
+    if (pick && pick.value) location.hash = '#/x/install?d=' + pick.value;
+    // בחירת לקוח קיים ממלאת לבד כתובת, עיר וטלפון
+    const nm = e.target.closest('[data-lz-form] [data-k="name"]');
+    if (nm) {
+      const c = rows('customers').find(x => (x.name || '').trim() === nm.value.trim());
+      const form = nm.closest('[data-lz-form]');
+      if (c) [['address', c.address], ['city', c.area], ['phone', c.phone]].forEach(([k, v]) => { const el = form.querySelector(`[data-k="${k}"]`); if (el && !el.value && v) el.value = v; });
+    }
+  });
+  app.addEventListener('click', async e => {
+    if (!onLz()) return;
+    const t = e.target;
+    if (t.closest('[data-lz-new]')) { editing = 'new'; h.render(); setTimeout(() => document.getElementById('lz-name')?.focus(), 0); return; }
+    if (t.closest('[data-lz-cancel]')) { editing = null; h.render(); return; }
+    const ed = t.closest('[data-lz-edit]');
+    if (ed) { editing = ed.dataset.lzEdit; h.render(); return; }
+    const dn = t.closest('[data-lz-done]');
+    if (dn) { const j = rows(JOBS).find(x => x.id === dn.dataset.lzDone); if (j) { await h.save(JOBS, { ...j, done: !j.done }); h.render(); } return; }
+    const del = t.closest('[data-lz-del]');
+    if (del) {
+      const j = rows(JOBS).find(x => x.id === del.dataset.lzDel);
+      if (j && confirm('למחוק את המשימה?')) { editing = null; await h.remove(JOBS, j.id); h.render(); }
+      return;
+    }
+    const sv = t.closest('[data-lz-save]');
+    if (sv) {
+      const form = sv.closest('[data-lz-form]');
+      const data = {};
+      form.querySelectorAll('[data-k]').forEach(el => { data[el.dataset.k] = el.value.trim(); });
+      if (!data.name && !data.task) { h.toast('כתוב לפחות מי או מה לעשות'); return; }
+      const old = form.dataset.lzForm !== 'new' && rows(JOBS).find(x => x.id === form.dataset.lzForm);
+      sv.disabled = true;
+      try {
+        await h.save(JOBS, { ...(old || { id: uuid(), date: sv.dataset.lzSave, done: false, order: Date.now() }), ...data });
+        editing = null; h.render(); h.toast('המשימה נשמרה');
+      } catch (err) { h.toast(err.message || 'השמירה נכשלה'); sv.disabled = false; }
+      return;
+    }
+    const send = t.closest('[data-lz-send]');
+    if (send) {
+      const ph = document.querySelector('[data-lz-phone]');
+      const phone = ph ? ph.value.trim() : '';
+      if (phone && phone !== installer().phone) { try { await h.save(SET, { ...(installer().id ? installer() : { id: uuid() }), phone }); } catch (_) {} }
+      window.open(`https://wa.me/${waNum(phone)}?text=${encodeURIComponent(message(send.dataset.lzSend))}`, '_blank', 'noopener');
+    }
   });
 })();
