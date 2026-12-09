@@ -343,12 +343,13 @@
     const s = hash.match(/^#\/t\/suppliers\/([^/?]+)$/);
     const f = fadi();
     if (s && f && s[1] === f.id && !root.querySelector('.vi-fadi-card')) {
-      const anchor = root.querySelector('dl.fields');
+      // בדף של פאדי הפנקס עומד למעלה, מעל הכפתורים של התקשרות ווואטסאפ
+      const anchor = root.querySelector('.actions') || root.querySelector('dl.fields');
       if (anchor) {
         const sec = document.createElement('section'); sec.className = 'card set vi-fadi-card';
         sec.innerHTML = `<h3>פנקס ההזמנות של פאדי</h3><p class="muted" style="margin:0 0 10px">${pages().length} דפים · הבא: מס׳ ${nextNum()}</p>
           <div class="btn-row" style="margin:0;flex-wrap:wrap"><a class="btn btn--primary btn--sm" href="#/x/fadi?new=1">${h.icon('plus')}דף חדש</a><a class="btn btn--ghost btn--sm" href="#/x/fadi">כל הדפים</a></div>`;
-        anchor.after(sec);
+        if (anchor.matches('.actions')) anchor.before(sec); else anchor.after(sec);
       }
     }
   }
