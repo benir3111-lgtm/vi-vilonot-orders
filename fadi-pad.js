@@ -108,7 +108,7 @@
 
         <section class="card set"><h3>מידות (בס״מ)</h3>
           <div class="win head"><span>חדר</span><span>גובה</span><span>רוחב</span><span>חצי</span></div>
-          ${d.rows.map((r, i) => `<div class="winbox"><div class="win"><input class="room" data-fp="room" data-i="${i}" value="${esc(r.room || '')}" placeholder="${i === 0 ? 'סלון' : 'חדר'}" aria-label="חדר ${i + 1}">${num('h', r.h, 'גובה', i)}${num('w', r.w, 'רוחב', i)}
+          ${d.rows.map((r, i) => `<div class="winbox"><div class="win"><input class="room" data-fp="room" data-i="${i}" value="${esc(r.room || '')}" placeholder="סלון" aria-label="חדר ${i + 1}">${num('h', r.h, 'גובה', i)}${num('w', r.w, 'רוחב', i)}
             <div class="half"><button type="button" class="${r.half === 'כן' ? 'on' : ''}" data-fp-half="${i}" data-v="כן">כן</button><button type="button" class="${r.half === 'לא' ? 'on' : ''}" data-fp-half="${i}" data-v="לא">לא</button></div></div></div>`).join('')}
           ${d.rows.length < MAX_ROWS ? `<button type="button" class="btn btn--ghost btn--sm" style="margin-top:8px" data-fp-addrow>${h.icon('plus')}עוד חלון</button>` : ''}
         </section>
