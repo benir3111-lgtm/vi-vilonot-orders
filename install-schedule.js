@@ -6,6 +6,9 @@
   if (!h) return;
   const JOBS = 'install_jobs';
   const SET = 'installer';
+  const RAILS = 'rail_prep';
+  const railsOf = day => rows(RAILS).filter(r => r.date === day).sort((a, b) => (a.order || 0) - (b.order || 0));
+  const num = v => parseFloat(String(v || '').replace(',', '.')) || 0;
   const esc = h.esc;
   const rows = id => h.rows[id] || [];
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
@@ -87,6 +90,19 @@
         .lz .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
         .lz .f{margin:0 0 12px}
         .lz-send{margin-top:16px}
+        .rails{padding:14px 12px;margin:12px 0 0}
+        .rails h3{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0 0 10px}
+        .rails h3 small{font-size:14px;color:var(--muted);font-weight:600}
+        .rail{display:grid;grid-template-columns:36px 60px 42px minmax(0,1fr) 24px;gap:5px;align-items:center;padding:4px 0}
+        .rail.head{font-size:13px;color:var(--muted);font-weight:700;text-align:center;padding:0}
+        .rail input{width:100%;min-width:0;min-height:46px;padding:6px 6px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;font-size:16px;text-align:center}
+        .rail input:focus{border-color:var(--accent);outline:none}
+        .rail input[data-r="who"]{text-align:right;font-size:14px}
+        .rail.ok input{text-decoration:line-through;opacity:.55}
+        .rail__chk{width:36px;height:36px;border:1.5px solid var(--line);border-radius:50%;background:var(--surface);display:grid;place-items:center;cursor:pointer;color:transparent}
+        .rail__chk .i{width:20px;height:20px}
+        .rail.ok .rail__chk{background:var(--c-green,#16a34a);border-color:transparent;color:#fff}
+        .rail__rm{width:24px;height:40px;border:0;background:none;color:var(--muted);font-size:22px;cursor:pointer}
       </style>
       <div class="lz">
         <div class="lz-days" role="tablist">
@@ -94,11 +110,13 @@
           <label>תאריך אחר<input type="date" data-lz-pick value="${esc(day)}" aria-label="בחירת תאריך אחר"></label>
         </div>
 
+        ${railsCard(day, list)}
+
         ${list.length ? list.map((j, i) => editing === j.id && j.kind === 'job' ? formCard(j, day) : jobCard(j, i, colorOf)).join('') : `<div class="empty" style="margin:16px 0"><b>אין עדיין משימות ל${esc(dayLabel(dayD, true) === 'היום' ? 'היום' : 'יום הזה')}</b>מוסיפים משימה, וגם התקנות מההזמנות של היום הזה מופיעות כאן לבד.</div>`}
 
         ${editing === 'new' ? formCard({}, day) : `<button type="button" class="btn btn--ghost" style="width:100%;margin-top:14px" data-lz-new>${h.icon('plus')}הוספת משימה</button>`}
 
-        ${list.length ? `<section class="card set lz-send">
+        ${list.length || railsOf(day).length ? `<section class="card set lz-send">
           <h3>שליחה למתקין</h3>
           <div class="f"><label for="lz-ph">הטלפון של המתקין</label><input id="lz-ph" type="tel" inputmode="tel" data-lz-phone value="${esc(inst.phone || '')}" placeholder="05X-XXXXXXX"></div>
           <button type="button" class="btn btn--primary" style="width:100%" data-lz-send="${esc(day)}">${h.icon('chat')}שליחת הלו״ז בוואטסאפ</button>
@@ -113,6 +131,25 @@
       </div>
       <div style="height:120px"></div>`;
   });
+
+  function railsCard(day, list) {
+    const rs = railsOf(day);
+    const pieces = rs.reduce((a, r) => a + (num(r.qty) || 1), 0);
+    const meters = rs.reduce((a, r) => a + num(r.len) * (num(r.qty) || 1), 0);
+    const names = [...new Set(list.map(j => j.name).filter(Boolean))].map(n => `<option value="${esc(n)}">`).join('');
+    return `<section class="card set rails">
+      <h3>הכנת מסילות${rs.length ? `<small>${pieces} מסילות · ${Math.round(meters * 100) / 100} מטר</small>` : ''}</h3>
+      ${rs.length ? `<div class="rail head"><span>מוכן</span><span>אורך (מטר)</span><span>כמות</span><span>למי</span><span></span></div>
+      ${rs.map(r => `<div class="rail ${r.done ? 'ok' : ''}" data-rail="${esc(r.id)}">
+        <button type="button" class="rail__chk" data-rail-ok aria-label="${r.done ? 'מוכן. לחיצה מבטלת' : 'סימון שהמסילה מוכנה'}">${h.icon('check')}</button>
+        <input data-r="len" inputmode="decimal" value="${esc(r.len || '')}" placeholder="2.30" aria-label="אורך במטר">
+        <input data-r="qty" inputmode="numeric" value="${esc(r.qty || '')}" placeholder="1" aria-label="כמות">
+        <input data-r="who" list="rail-names" value="${esc(r.who || '')}" placeholder="למי" aria-label="למי">
+        <button type="button" class="rail__rm" data-rail-rm aria-label="מחיקת השורה">×</button>
+      </div>`).join('')}<datalist id="rail-names">${names}</datalist>` : '<p class="muted" style="margin:0 0 10px">מה צריך לחתוך ולהכין למסילות של היום הזה.</p>'}
+      <button type="button" class="btn btn--ghost btn--sm" style="margin-top:8px" data-rail-add="${esc(day)}">${h.icon('plus')}עוד מסילה</button>
+    </section>`;
+  }
 
   function jobCard(j, i, colorOf) {
     const pl = place(j);
@@ -179,14 +216,25 @@
       if (j.task) L.push(j.task);
       if (place(j)) L.push(`ניווט: https://waze.com/ul?q=${encodeURIComponent(place(j))}&navigate=yes`);
     });
+    const rs = railsOf(day).filter(r => r.len);
+    if (rs.length) {
+      L.push(''); L.push('*מסילות להכין:*');
+      rs.forEach(r => L.push(`• ${r.len} מטר${num(r.qty) > 1 ? ` × ${r.qty}` : ''}${r.who ? ` · ${r.who}` : ''}`));
+    }
     return L.join('\n');
   }
 
   // ---------- פעולות ----------
   const app = document.getElementById('app');
   const onLz = () => location.hash.startsWith('#/x/install');
-  app.addEventListener('change', e => {
+  app.addEventListener('change', async e => {
     if (!onLz()) return;
+    const rin = e.target.closest('[data-rail] [data-r]');
+    if (rin) {
+      const r = rows(RAILS).find(x => x.id === rin.closest('[data-rail]').dataset.rail);
+      if (r) { try { await h.save(RAILS, { ...r, [rin.dataset.r]: rin.value.trim() }); } catch (err) { h.toast('השמירה נכשלה'); } }
+      return;
+    }
     const pick = e.target.closest('[data-lz-pick]');
     if (pick && pick.value) location.hash = '#/x/install?d=' + pick.value;
     // בחירת לקוח קיים ממלאת לבד כתובת, עיר וטלפון
@@ -200,6 +248,16 @@
   app.addEventListener('click', async e => {
     if (!onLz()) return;
     const t = e.target;
+    const radd = t.closest('[data-rail-add]');
+    if (radd) {
+      await h.save(RAILS, { id: uuid(), date: radd.dataset.railAdd, len: '', qty: '1', who: '', done: false, order: Date.now() });
+      h.render(); setTimeout(() => { const ins = document.querySelectorAll('[data-r="len"]'); ins[ins.length - 1]?.focus(); }, 0);
+      return;
+    }
+    const rok = t.closest('[data-rail-ok]');
+    if (rok) { const r = rows(RAILS).find(x => x.id === rok.closest('[data-rail]').dataset.rail); if (r) { await h.save(RAILS, { ...r, done: !r.done }); h.render(); } return; }
+    const rrm = t.closest('[data-rail-rm]');
+    if (rrm) { const id = rrm.closest('[data-rail]').dataset.rail; await h.remove(RAILS, id); h.render(); return; }
     if (t.closest('[data-lz-new]')) { editing = 'new'; h.render(); setTimeout(() => document.getElementById('lz-name')?.focus(), 0); return; }
     if (t.closest('[data-lz-cancel]')) { editing = null; h.render(); return; }
     const ed = t.closest('[data-lz-edit]');
