@@ -96,7 +96,7 @@
       var list = document.getElementById('list');
       if (!token) { list.innerHTML = '<p class="empty">הקישור לא שלם. בקש מבני לשלוח שוב את הלו״ז.</p>'; return; }
       if (data === false) { list.innerHTML = '<p class="empty">הקישור לא תקף. בקש מבני לשלוח שוב את הלו״ז.</p>'; return; }
-      var ts = tasks(), rails = (data && data.rails || []).slice().sort(function (a, b) { return (+a.order || 0) - (+b.order || 0); });
+      var ts = tasks(), rails = (data && data.rails || []).filter(function (r) { return r.len; }).sort(function (a, b) { return (+a.order || 0) - (+b.order || 0); });
       var all = ts.length + rails.filter(function (r) { return r.len; }).length;
       var done = ts.filter(function (t) { return t.done; }).length + rails.filter(function (r) { return r.len && r.done; }).length;
       document.getElementById('bar').style.width = all ? Math.round(done / all * 100) + '%' : '0';
