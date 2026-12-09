@@ -1,0 +1,350 @@
+// פנקס הזמנות עבודה לפאדי: ממלאים במסך פשוט, והדף יוצא כ-PDF שנראה בדיוק כמו הדף בפנקס, ונשלח לפאדי בוואטסאפ.
+// מספר הדף רץ אוטומטית, החל מ-2116 (כמו הפנקס המודפס).
+(function () {
+  'use strict';
+  const h = window.LazyApp && LazyApp.helpers;
+  if (!h) return;
+  const TABLE = 'fadi_pad';
+  const FIRST_NUM = 2116;
+  const MAX_ROWS = 7;
+  const PLEATS = [{ v: 'אמריקאי', label: 'אמריקאי' }, { v: 'גלי', label: 'גלי' }, { v: 'שטוח', label: 'שטוח' }];
+  const STEIFS = ['20', '15', '12', '10'];
+  const BLUE = '#1E40AF';
+
+  const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
+  const pages = () => (h.rows[TABLE] || []).slice().sort((a, b) => (+b.num || 0) - (+a.num || 0));
+  const nextNum = () => Math.max(FIRST_NUM - 1, ...pages().map(p => +p.num || 0)) + 1;
+  const fadi = () => (h.rows.suppliers || []).find(s => /פאדי/.test(s.name || ''));
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const fmtDate = v => { const d = new Date(v); return v && !isNaN(d) ? d.toLocaleDateString('he-IL') : ''; };
+  const custName = id => { const c = (h.rows.customers || []).find(x => x.id === id); return c ? c.name : ''; };
+  const esc = h.esc;
+
+  // ---------- אייקונים של סוגי הקפל, כמו בפנקס ----------
+  const pleatSvg = v => v === 'אמריקאי'
+    ? '<svg viewBox="0 0 60 30" width="54" height="27" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 6v20h24V6M32 6v20h24V6M18 6v14M46 6v14"/></svg>'
+    : v === 'גלי'
+      ? '<svg viewBox="0 0 60 40" width="44" height="30" fill="none" stroke="currentColor" stroke-width="3"><path d="M40 2c8 14 0 32-24 36 14-8 20-22 16-34"/></svg>'
+      : '<svg viewBox="0 0 60 30" width="54" height="27" fill="none" stroke="currentColor" stroke-width="3"><path d="M2 26h14V4h28v22h14"/></svg>';
+
+  // ---------- המצב של הדף שבעריכה ----------
+  let draft = null, draftKey = '';
+  function blank(orderId) {
+    const o = orderId && (h.rows.orders || []).find(x => x.id === orderId);
+    return { id: uuid(), num: '', customer: o ? custName(o.customer) : '', date: today(), extra: '', pleat: '', steif: '', rows: [{ half: '', h: '', w: '' }], p: '', s: '', m: '', qty: '', fabricType: o && o.fabric && o.fabric !== 'אחר' ? o.fabric : '', orderId: orderId || '', sentAt: '' };
+  }
+
+  // ---------- המסכים ----------
+  const fadiView = params => {
+    const id = params.get('id'), isNew = params.has('new');
+    if (!id && !isNew) { draft = null; return listView(); }
+    const key = id || 'new:' + (params.get('order') || '');
+    if (!draft || (id ? draft.id !== id : draftKey !== key)) {
+      const saved = id && pages().find(p => p.id === id);
+      draft = saved ? JSON.parse(JSON.stringify(saved)) : blank(params.get('order'));
+      draftKey = key;
+      if (!draft.rows || !draft.rows.length) draft.rows = [{ half: '', h: '', w: '' }];
+    }
+    return formView();
+  };
+
+  function listView() {
+    const list = pages();
+    return `${h.top('פנקס לפאדי', 'הזמנות עבודה לתפירה', '#/')}
+      <div style="padding:16px 16px 0"><a class="btn btn--primary" style="width:100%" href="#/x/fadi?new=1">${h.icon('plus')}דף חדש לפאדי</a></div>
+      <section class="section"><div class="section__head"><h2>דפים קודמים</h2></div>
+        <div class="list">${list.length ? list.map(p => `<a class="item" href="#/x/fadi?id=${esc(p.id)}">
+          <span class="item__av" style="font-size:13px;font-weight:800">${esc(p.num)}</span>
+          <span class="item__main"><b>${esc(p.customer || 'בלי שם לקוח')}</b><small>${esc(fmtDate(p.date))}${p.fabricType ? ' · ' + esc(p.fabricType) : ''}${p.rows ? ' · ' + p.rows.filter(r => r.h || r.w).length + ' חלונות' : ''}</small></span>
+          <span class="item__end"><small style="${p.sentAt ? 'color:var(--c-green)' : 'color:var(--muted)'}">${p.sentAt ? 'נשלח' : 'טיוטה'}</small></span></a>`).join('') : '<div class="empty"><b>עוד אין דפים</b>לוחצים על "דף חדש לפאדי" כדי למלא את הדף הראשון.</div>'}</div></section>
+      <div style="height:120px"></div>`;
+  }
+
+  const chip = (group, v, label, on, extra) => `<button type="button" class="chip-btn ${on ? 'on' : ''}" data-fp-pick="${group}" data-v="${esc(v)}" ${extra || ''}>${label}</button>`;
+  const num = (key, val, ph, idx) => `<input inputmode="decimal" class="fp-in" data-fp="${key}"${idx != null ? ` data-i="${idx}"` : ''} value="${esc(val || '')}" placeholder="${ph || ''}" aria-label="${ph || key}">`;
+
+  function formView() {
+    const d = draft, f = fadi();
+    const numTxt = d.num || nextNum();
+    const custOpts = (h.rows.customers || []).map(c => `<option value="${esc(c.name || '')}">`).join('');
+    return `${h.top(`דף לפאדי · מס׳ ${numTxt}`, 'הזמנת עבודה מלקוח', '#/x/fadi')}
+      <style>
+        .fp{padding:0 16px 140px}
+        .fp .card{margin:14px 0 0}
+        .fp h3{margin:0 0 12px;font-size:18px}
+        .fp .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+        .fp-in{width:100%;min-height:52px;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;font-size:18px;text-align:center;direction:ltr}
+        .fp-in:focus{border-color:var(--accent);outline:none}
+        .fp .opts{display:flex;gap:8px}
+        .fp .pleat{flex:1;flex-direction:column;height:auto;padding:10px 6px;gap:4px;border-radius:14px;flex:1 1 0;min-width:0}
+        .fp .steif{flex:1 1 0;min-width:0;justify-content:center;height:48px;font-size:18px}
+        .fp .win{display:grid;grid-template-columns:28px 1fr 1fr 96px;gap:8px;align-items:center;padding:6px 0}
+        .fp .win.head{padding:0;font-size:14px;color:var(--muted);font-weight:700;text-align:center}
+        .fp .win b{text-align:center;color:var(--muted)}
+        .fp .half{display:flex;border:1.5px solid var(--line);border-radius:12px;overflow:hidden;height:52px}
+        .fp .half button{flex:1;border:0;background:var(--surface);font:inherit;font-size:15px;font-weight:700;color:var(--muted);cursor:pointer}
+        .fp .half button.on{background:var(--accent);color:var(--on-accent)}
+        .fp .three{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+        .fp label.l{display:block;font-size:14px;font-weight:700;color:var(--muted);margin:0 0 6px;text-align:center}
+        .fp .f{margin:0 0 12px}
+        .fp .actions{display:flex;flex-direction:column;gap:10px;margin-top:18px}
+      </style>
+      <div class="fp">
+        <section class="card set">
+          <div class="f"><label for="fp-c">שם הלקוח</label><input id="fp-c" data-fp="customer" list="fp-custs" value="${esc(d.customer)}" autocomplete="off"><datalist id="fp-custs">${custOpts}</datalist></div>
+          <div class="f"><label for="fp-d">תאריך</label><input id="fp-d" type="date" data-fp="date" value="${esc(d.date)}"></div>
+          <div class="f" style="margin:0"><label for="fp-x">הערה</label><input id="fp-x" data-fp="extra" value="${esc(d.extra)}" placeholder="למשל: סלון וחדר שינה"></div>
+        </section>
+
+        <section class="card set"><h3>סוג הקפל</h3>
+          <div class="opts">${PLEATS.map(p => chip('pleat', p.v, pleatSvg(p.v) + `<span>${p.label}</span>`, d.pleat === p.v, 'style="" class-extra')).join('').replace(/class="chip-btn/g, 'class="chip-btn pleat').replace(/ class-extra/g, '')}</div>
+          <h3 style="margin-top:18px">שטייף</h3>
+          <div class="opts">${STEIFS.map(s => chip('steif', s, s, d.steif === s)).join('').replace(/class="chip-btn/g, 'class="chip-btn steif')}</div>
+        </section>
+
+        <section class="card set"><h3>מידות (בס״מ)</h3>
+          <div class="win head"><span></span><span>גובה</span><span>רוחב</span><span>חצי</span></div>
+          ${d.rows.map((r, i) => `<div class="win"><b>${i + 1}</b>${num('h', r.h, 'גובה', i)}${num('w', r.w, 'רוחב', i)}
+            <div class="half"><button type="button" class="${r.half === 'כן' ? 'on' : ''}" data-fp-half="${i}" data-v="כן">כן</button><button type="button" class="${r.half === 'לא' ? 'on' : ''}" data-fp-half="${i}" data-v="לא">לא</button></div></div>`).join('')}
+          ${d.rows.length < MAX_ROWS ? `<button type="button" class="btn btn--ghost btn--sm" style="margin-top:8px" data-fp-addrow>${h.icon('plus')}עוד חלון</button>` : ''}
+        </section>
+
+        <section class="card set">
+          <div class="three">
+            <div><label class="l">פי</label>${num('p', d.p)}</div>
+            <div><label class="l">סיכה</label>${num('s', d.s)}</div>
+            <div><label class="l">מכפלת</label>${num('m', d.m)}</div>
+          </div>
+          <div class="two" style="margin-top:14px">
+            <div class="f"><label for="fp-q">כמות הבד</label><input id="fp-q" data-fp="qty" value="${esc(d.qty)}" placeholder="למשל: 12 מטר"></div>
+            <div class="f"><label for="fp-t">סוג הבד</label><input id="fp-t" data-fp="fabricType" value="${esc(d.fabricType)}" placeholder="למשל: פשתן"></div>
+          </div>
+        </section>
+
+        ${f && !f.phone ? `<section class="card set"><div class="f" style="margin:0"><label for="fp-ph">הטלפון של פאדי (פעם אחת, כדי שהשליחה תגיע ישר אליו)</label><input id="fp-ph" type="tel" inputmode="tel" data-fp-phone placeholder="05X-XXXXXXX"></div></section>` : ''}
+
+        <div class="actions">
+          <button type="button" class="btn btn--primary" data-fp-send>${h.icon('chat')}${d.sentAt ? 'שליחה שוב לפאדי' : 'שליחה לפאדי בוואטסאפ'}</button>
+          <div class="two">
+            <button type="button" class="btn btn--ghost" data-fp-save>${h.icon('check')}שמירה</button>
+            <button type="button" class="btn btn--ghost" data-fp-pdf>${h.icon('download')}קובץ PDF</button>
+          </div>
+          ${d.sentAt ? `<p class="muted" style="text-align:center;margin:0">נשלח לפאדי ב-${esc(fmtDate(d.sentAt))}</p>` : ''}
+        </div>
+      </div>`;
+  }
+
+  // ---------- עדכון הטיוטה מהמסך ----------
+  const app = document.getElementById('app');
+  const onPad = () => location.hash.startsWith('#/x/fadi?') && draft;
+  app.addEventListener('input', e => {
+    if (!onPad()) return;
+    const el = e.target.closest('[data-fp]');
+    if (!el) return;
+    if (el.dataset.i != null) draft.rows[+el.dataset.i][el.dataset.fp] = el.value;
+    else draft[el.dataset.fp] = el.value;
+  });
+  app.addEventListener('click', async e => {
+    if (!onPad()) return;
+    const pick = e.target.closest('[data-fp-pick]');
+    if (pick) {
+      const g = pick.dataset.fpPick;
+      draft[g] = draft[g] === pick.dataset.v ? '' : pick.dataset.v;
+      pick.parentElement.querySelectorAll('[data-fp-pick]').forEach(b => b.classList.toggle('on', b.dataset.v === draft[g]));
+      return;
+    }
+    const half = e.target.closest('[data-fp-half]');
+    if (half) {
+      const r = draft.rows[+half.dataset.fpHalf];
+      r.half = r.half === half.dataset.v ? '' : half.dataset.v;
+      half.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.v === r.half));
+      return;
+    }
+    if (e.target.closest('[data-fp-addrow]')) { draft.rows.push({ half: '', h: '', w: '' }); h.render(); setTimeout(() => { const ins = app.querySelectorAll('[data-fp="h"]'); ins[ins.length - 1]?.focus(); }, 0); return; }
+    const btn = e.target.closest('[data-fp-save],[data-fp-send],[data-fp-pdf]');
+    if (!btn) return;
+    btn.disabled = true;
+    try {
+      await savePhone();
+      if (btn.matches('[data-fp-save]')) { await save(); h.toast('הדף נשמר'); location.hash = '#/x/fadi'; return; }
+      await save();
+      if (btn.matches('[data-fp-pdf]')) { await download(); return; }
+      await send();
+    } catch (err) { h.toast(err.message || 'משהו לא הצליח'); }
+    finally { btn.disabled = false; }
+  });
+
+  async function savePhone() {
+    const el = document.querySelector('[data-fp-phone]');
+    const f = fadi();
+    if (el && f && el.value.trim()) await h.save('suppliers', { ...f, phone: el.value.trim() });
+  }
+  async function save(extra) {
+    if (!draft.num) draft.num = String(nextNum());
+    draft.rows = draft.rows.filter((r, i) => i === 0 || r.h || r.w || r.half);
+    Object.assign(draft, extra || {});
+    await h.save(TABLE, JSON.parse(JSON.stringify(draft)));
+    const q = '#/x/fadi?id=' + draft.id;
+    if (location.hash !== q) history.replaceState(null, '', q);
+  }
+
+  // ---------- הודעת הטקסט שמצורפת לקובץ ----------
+  function message(d) {
+    const L = [`*הזמנת עבודה מס׳ ${d.num}* · וי וילונות`];
+    if (d.customer) L.push(`לקוח: ${d.customer}`);
+    if (d.date) L.push(`תאריך: ${fmtDate(d.date)}`);
+    if (d.extra) L.push(d.extra);
+    if (d.pleat) L.push(`קפל: ${d.pleat}`);
+    if (d.steif) L.push(`שטייף: ${d.steif}`);
+    const rows = d.rows.filter(r => r.h || r.w);
+    if (rows.length) { L.push(''); rows.forEach((r, i) => L.push(`${i + 1}. גובה ${r.h || '-'} · רוחב ${r.w || '-'}${r.half ? ` · חצי: ${r.half}` : ''}`)); }
+    const pm = [d.p && `פי ${d.p}`, d.s && `סיכה ${d.s}`, d.m && `מכפלת ${d.m}`].filter(Boolean).join(' · ');
+    if (pm) { L.push(''); L.push(pm); }
+    if (d.qty) L.push(`כמות הבד: ${d.qty}`);
+    if (d.fabricType) L.push(`סוג הבד: ${d.fabricType}`);
+    return L.join('\n');
+  }
+
+  // ---------- ה-PDF: הדף של הפנקס, עם מה שמילאת בכחול ----------
+  async function renderPage(d) {
+    if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    const font = getComputedStyle(document.body).fontFamily || 'sans-serif';
+    const S = 1240 / 630; // הדף בנוי במידות 630 על 892, ומוגדל לאיכות הדפסה
+    const cv = document.createElement('canvas'); cv.width = 1240; cv.height = Math.round(892 * S);
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.scale(S, S);
+    ctx.direction = 'rtl';
+    const F = (size, weight) => { ctx.font = `${weight || 400} ${size}px ${font}`; };
+    const T = (s, x, y, align, color) => { ctx.fillStyle = color || '#111'; ctx.textAlign = align || 'right'; ctx.fillText(String(s), x, y); };
+    const line = (x1, x2, y, wdt) => { ctx.strokeStyle = '#111'; ctx.lineWidth = wdt || 1; ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke(); };
+    const fill = (s, x1, x2, y, size) => { if (!s) return; const keep = ctx.font; F(size || 18, 600); T(s, (x1 + x2) / 2, y - 5, 'center', BLUE); ctx.font = keep; };
+    const ring = (cx, cy, rx, ry) => { ctx.strokeStyle = BLUE; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.stroke(); };
+
+    // כותרת
+    F(25, 800); const t1 = 'הזמנת עבודה מלקוח '; T(t1, 592, 70);
+    const w1 = ctx.measureText(t1).width; F(17); const t2 = 'מס׳ '; T(t2, 592 - w1, 70);
+    const w2 = ctx.measureText(t2).width; F(25, 800); T(d.num, 592 - w1 - w2, 70, 'right', '#111');
+    F(12); T('וי וילונות', 48, 58, 'left', '#555');
+    F(17); T('אבקש להזמין את הפריטים הבאים:', 592, 98);
+
+    // לקוח ותאריך
+    F(17); T('שם הלקוח', 592, 158); line(300, 508, 160); fill(d.customer, 300, 508, 160);
+    T('תאריך', 282, 158); line(48, 226, 160); fill(fmtDate(d.date), 48, 226, 160);
+    line(48, 592, 192); fill(d.extra, 48, 592, 192);
+
+    // סוגי הקפל
+    ctx.strokeStyle = '#111'; ctx.lineWidth = 2.5;
+    F(11); T('אמריקאי', 533, 232, 'center');
+    ctx.beginPath(); ctx.moveTo(505, 241); ctx.lineTo(505, 258); ctx.lineTo(560, 258); ctx.lineTo(560, 241); ctx.moveTo(532, 241); ctx.lineTo(532, 252); ctx.moveTo(518, 241); ctx.lineTo(518, 252); ctx.moveTo(546, 241); ctx.lineTo(546, 252); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(342, 220); ctx.bezierCurveTo(352, 238, 342, 254, 312, 260); ctx.bezierCurveTo(332, 250, 340, 236, 336, 222); ctx.closePath(); ctx.fillStyle = '#111'; ctx.fill();
+    F(11); T('שטוח', 120, 228, 'center');
+    ctx.beginPath(); ctx.moveTo(80, 258); ctx.lineTo(108, 258); ctx.lineTo(108, 236); ctx.lineTo(133, 236); ctx.lineTo(133, 258); ctx.lineTo(160, 258); ctx.stroke();
+    if (d.pleat === 'אמריקאי') ring(533, 244, 44, 26);
+    if (d.pleat === 'גלי') ring(330, 240, 34, 28);
+    if (d.pleat === 'שטוח') ring(120, 244, 52, 26);
+    line(48, 592, 268);
+
+    // שטייף
+    F(15, 800); ctx.direction = 'ltr'; ctx.textAlign = 'left';
+    let x = 48; const parts = [];
+    STEIFS.forEach((s, i) => { ctx.fillStyle = '#111'; ctx.fillText(s, x, 293); const w = ctx.measureText(s).width; parts.push({ s, x, w }); x += w; if (i < STEIFS.length - 1) { ctx.fillText('/', x, 293); x += ctx.measureText('/').width; } });
+    ctx.direction = 'rtl'; T('שטייף', x + 6 + ctx.measureText('שטייף').width, 293);
+    const sp = parts.find(p => p.s === d.steif); if (sp) ring(sp.x + sp.w / 2, 288, sp.w / 2 + 6, 12);
+
+    // טבלת המידות
+    F(17); T('חצי', 567, 330); T('גובה', 340, 330, 'center'); T('רוחב', 135, 330, 'center'); line(80, 567, 342, 1.5);
+    for (let i = 0; i < MAX_ROWS; i++) {
+      const y = 392 + i * 44, r = d.rows[i] || {};
+      // כמו בפנקס: "כן" מימין, "לא" משמאל
+      F(17);
+      const wKen = ctx.measureText('כן').width, wSl = ctx.measureText('/').width, wLo = ctx.measureText('לא').width;
+      T('כן', 557, y); T('/', 557 - wKen, y); T('לא', 557 - wKen - wSl, y);
+      if (r.half === 'כן') ring(557 - wKen / 2, y - 6, wKen / 2 + 6, 12);
+      if (r.half === 'לא') ring(557 - wKen - wSl - wLo / 2, y - 6, wLo / 2 + 6, 12);
+      F(15); T('h', 265, y, 'right'); line(278, 376, y + 3); fill(r.h, 278, 376, y + 3);
+      T('w', 72, y, 'right'); line(85, 183, y + 3); fill(r.w, 85, 183, y + 3);
+    }
+
+    // פי, סיכה, מכפלת
+    F(17, 800); T('פי', 555, 722); T('סיכה', 322, 722, 'center'); T('מכפלת', 125, 722, 'center');
+    F(15); T('p', 458, 760, 'right'); line(468, 558, 762); fill(d.p, 468, 558, 762);
+    T('s', 272, 760, 'right'); line(282, 372, 762); fill(d.s, 282, 372, 762);
+    T('m', 78, 760, 'right'); line(88, 178, 762); fill(d.m, 88, 178, 762);
+
+    // הבד
+    F(17); T('כמות הבד', 592, 800); line(48, 502, 804); fill(d.qty, 48, 502, 804);
+    T('סוג הבד', 592, 836); line(48, 515, 840); fill(d.fabricType, 48, 515, 840);
+    return cv;
+  }
+
+  async function makeFile(d) {
+    const blob = await ViQuote.canvasToPdf(await renderPage(d));
+    const name = `הזמנת עבודה ${d.num}${d.customer ? ' - ' + d.customer : ''}.pdf`.replace(/[\\/:*?"<>|]/g, '');
+    return { blob, file: new File([blob], name, { type: 'application/pdf' }), name };
+  }
+  async function download() {
+    const { blob, name } = await makeFile(draft);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    h.toast('הקובץ ירד');
+  }
+  const waNum = p => { let n = String(p || '').replace(/\D/g, ''); if (n.startsWith('0')) n = '972' + n.slice(1); return n; };
+
+  async function send() {
+    const d = draft, f = fadi();
+    const { file } = await makeFile(d);
+    const text = message(d);
+    const phone = matchMedia('(pointer: coarse)').matches;
+    if (phone && navigator.canShare && navigator.canShare({ files: [file] })) {
+      // בטלפון: נפתח חלון השיתוף עם הדף. בוחרים וואטסאפ ואת פאדי.
+      try { await navigator.share({ files: [file], text }); }
+      catch (err) { if (err && err.name === 'AbortError') return; throw err; }
+    } else {
+      // במחשב: הקובץ יורד, והוואטסאפ נפתח ישר בשיחה עם פאדי עם ההודעה מוכנה. גוררים את הקובץ לשיחה.
+      await download();
+      const n = f && waNum(f.phone);
+      window.open(`https://wa.me/${n || ''}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+      h.toast('הקובץ ירד. בוואטסאפ שנפתח, גרור אותו לשיחה עם פאדי.');
+    }
+    await save({ sentAt: new Date().toISOString() });
+    h.render();
+  }
+
+  // ---------- כניסות למסך: דף הבית, ההזמנה, והספק פאדי ----------
+  function decorate() {
+    const root = app.querySelector('.app');
+    if (!root) return;
+    const hash = location.hash || '#/';
+    const quick = root.querySelector('.quick');
+    if (quick && !quick.querySelector('[data-fp-home]') && (hash === '#/' || hash === '#' || hash === '')) {
+      quick.insertAdjacentHTML('afterbegin', `<a class="chip-btn on" data-fp-home href="#/x/fadi?new=1">${h.icon('file')}דף לפאדי</a>`);
+    }
+    const m = hash.match(/^#\/t\/orders\/([^/?]+)$/);
+    if (m && m[1] !== 'new' && !root.querySelector('.vi-fadi-card')) {
+      const anchor = root.querySelector('dl.fields');
+      if (anchor) {
+        const sent = pages().filter(p => p.orderId === m[1]);
+        const sec = document.createElement('section'); sec.className = 'card set vi-fadi-card';
+        sec.innerHTML = `<h3>דף עבודה לפאדי</h3>${sent.length ? `<div class="list" style="margin:0 0 10px">${sent.map(p => `<a class="item" href="#/x/fadi?id=${esc(p.id)}"><span class="item__main"><b>מס׳ ${esc(p.num)}</b><small>${esc(fmtDate(p.date))} · ${p.sentAt ? 'נשלח' : 'טיוטה'}</small></span></a>`).join('')}</div>` : ''}
+          <a class="btn btn--ghost btn--sm" href="#/x/fadi?new=1&order=${esc(m[1])}">${h.icon('plus')}דף חדש לפאדי על ההזמנה הזו</a>`;
+        anchor.after(sec);
+      }
+    }
+    const s = hash.match(/^#\/t\/suppliers\/([^/?]+)$/);
+    const f = fadi();
+    if (s && f && s[1] === f.id && !root.querySelector('.vi-fadi-card')) {
+      const anchor = root.querySelector('dl.fields');
+      if (anchor) {
+        const sec = document.createElement('section'); sec.className = 'card set vi-fadi-card';
+        sec.innerHTML = `<h3>פנקס ההזמנות של פאדי</h3><p class="muted" style="margin:0 0 10px">${pages().length} דפים · הבא: מס׳ ${nextNum()}</p>
+          <div class="btn-row" style="margin:0;flex-wrap:wrap"><a class="btn btn--primary btn--sm" href="#/x/fadi?new=1">${h.icon('plus')}דף חדש</a><a class="btn btn--ghost btn--sm" href="#/x/fadi">כל הדפים</a></div>`;
+        anchor.after(sec);
+      }
+    }
+  }
+  new MutationObserver(decorate).observe(app, { childList: true });
+  LazyApp.view('fadi', fadiView);
+  decorate();
+})();

@@ -404,3 +404,5 @@ h1, h2, h3 { font-family: var(--font-head); font-weight: var(--head-weight); lin
 .fields dd:has(> .photo-grid) { width: 100%; }
 .fields .photo-grid { display: grid; padding: 0; border: 0; gap: 8px; }
 .fields .photo-grid img { max-width: none; }
+.nav--many { gap: 0; padding-inline: 4px; }
+.nav--many a { flex: 1; min-width: 0; padding: 8px 2px; font-size: 11px; }

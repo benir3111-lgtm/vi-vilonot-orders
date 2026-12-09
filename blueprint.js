@@ -90,6 +90,7 @@ window.BLUEPRINT = {
     }
   ],
 
+  nav: ['orders', 'customers', 'suppliers'],
   extraNav: [{ view: 'money', label: 'כסף', icon: 'wallet' }],
 
   dashboard: {

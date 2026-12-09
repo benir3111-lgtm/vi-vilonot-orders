@@ -197,7 +197,7 @@
     h.toast('הקובץ ירד למחשב. אפשר לצרף אותו לוואטסאפ או למייל.');
   }
 
-  window.ViQuote = { termLines, sendPdf, renderCanvas };
+  window.ViQuote = { termLines, sendPdf, renderCanvas, canvasToPdf };
 
   // ---------- הגדרות: התנאים הקבועים, ורמז בשדה המידות ----------
   const app = document.getElementById('app');

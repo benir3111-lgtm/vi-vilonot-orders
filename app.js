@@ -245,14 +245,15 @@
     return { parts, params: new URLSearchParams(query || '') };
   }
   const extraNav = () => (BP.extraNav || []).slice(0, 1);
-  const navTables = () => BP.tables.slice(0, 3 - extraNav().length);
+  // אפשר לקבוע בקובץ המבנה אילו טבלאות יופיעו בסרגל התחתון: nav: ['orders', 'customers']
+  const navTables = () => BP.nav ? BP.nav.map(id => BP.tables.find(t => t.id === id)).filter(Boolean) : BP.tables.slice(0, 3 - extraNav().length);
   function navHtml(active) {
     const items = [{ href: '#/', icon: 'home', label: 'בית', key: 'home' }]
       .concat(navTables().map(t => ({ href: `#/t/${t.id}`, icon: t.icon || 'list', label: t.label, key: t.id })))
       .concat(extraNav().map(n => ({ href: `#/x/${n.view}`, icon: n.icon || 'chart', label: n.label, key: 'x-' + n.view })))
       .concat(BP.tables.length > navTables().length ? [{ href: '#/more', icon: 'list', label: 'עוד', key: 'more' }] : [])
       .concat([{ href: '#/settings', icon: 'settings', label: 'הגדרות', key: 'settings' }]);
-    return `<nav class="nav" aria-label="ניווט">${items.map(i => `<a href="${i.href}" class="${i.key === active ? 'on' : ''}" aria-label="${esc(i.label)}">${icon(i.icon)}<span>${esc(i.label)}</span></a>`).join('')}</nav>`;
+    return `<nav class="nav${items.length > 6 ? ' nav--many' : ''}" aria-label="ניווט">${items.map(i => `<a href="${i.href}" class="${i.key === active ? 'on' : ''}" aria-label="${esc(i.label)}">${icon(i.icon)}<span>${esc(i.label)}</span></a>`).join('')}</nav>`;
   }
   const topHtml = (title, sub, back) => `<header class="top">
       ${back ? `<a class="icon-btn" href="${back}" aria-label="חזרה">${icon('back')}</a>` : ''}
@@ -450,7 +451,7 @@
       </section>`;
   };
 
-  views.more = () => `${topHtml('עוד')}<div class="list">${BP.tables.slice(navTables().length).map(t => `<a class="item" href="#/t/${t.id}"><span class="item__av">${icon(t.icon || 'list')}</span><span class="item__main"><b>${esc(t.label)}</b><small>${(DB.rows[t.id] || []).length} ${esc(t.label)}</small></span></a>`).join('')}</div>`;
+  views.more = () => `${topHtml('עוד')}<div class="list">${BP.tables.filter(t => !navTables().includes(t)).map(t => `<a class="item" href="#/t/${t.id}"><span class="item__av">${icon(t.icon || 'list')}</span><span class="item__main"><b>${esc(t.label)}</b><small>${(DB.rows[t.id] || []).length} ${esc(t.label)}</small></span></a>`).join('')}</div>`;
 
   // ---------- הרחבות (custom.js) ----------
   // מסך מיוחד: LazyApp.view('report', (params, h) => h.top('דוח') + '<div class="card set">...</div>')
