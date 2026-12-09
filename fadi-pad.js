@@ -75,21 +75,18 @@
         .fp .card{margin:14px 0 0}
         .fp h3{margin:0 0 12px;font-size:18px}
         .fp .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-        .fp-in{width:100%;min-height:52px;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;font-size:18px;text-align:center;direction:ltr}
+        .fp-in{width:100%;min-width:0;min-height:52px;padding:10px 4px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;font-size:18px;text-align:center;direction:ltr}
         .fp-in:focus{border-color:var(--accent);outline:none}
         .fp .opts{display:flex;gap:8px}
         .fp .pleat{flex:1;flex-direction:column;height:auto;padding:10px 6px;gap:4px;border-radius:14px;flex:1 1 0;min-width:0}
         .fp .steif{flex:1 1 0;min-width:0;justify-content:center;height:48px;font-size:18px}
-        .fp .win{display:grid;grid-template-columns:1fr 1fr 96px;gap:8px;align-items:center}
-        .fp .winbox{padding:12px 0;border-top:1px solid var(--line)}
-        .fp .winbox:first-of-type{border-top:0}
-        .fp .room{display:flex;align-items:center;gap:10px;margin:0 0 8px}
-        .fp .room b{flex:none;width:28px;height:28px;border-radius:50%;background:var(--surface-2,#F4F2EE);display:grid;place-items:center;font-size:14px}
-        .fp .room input{flex:1;min-height:46px;padding:8px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;font-size:17px}
-        .fp .room input:focus{border-color:var(--accent);outline:none}
+        .fp .win{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 72px;gap:6px;align-items:center}
+        .fp .winbox{padding:6px 0}
+                                .fp .room{width:100%;min-width:0;min-height:52px;padding:6px 8px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;font-size:15px}
+        .fp .room:focus{border-color:var(--accent);outline:none}
         .fp .win.head{padding:0 0 4px;font-size:14px;color:var(--muted);font-weight:700;text-align:center}
         .fp .win b{text-align:center;color:var(--muted)}
-        .fp .half{display:flex;border:1.5px solid var(--line);border-radius:12px;overflow:hidden;height:52px}
+        .fp .half{display:flex;min-width:0;border:1.5px solid var(--line);border-radius:12px;overflow:hidden;height:52px}
         .fp .half button{flex:1;border:0;background:var(--surface);font:inherit;font-size:15px;font-weight:700;color:var(--muted);cursor:pointer}
         .fp .half button.on{background:var(--accent);color:var(--on-accent)}
         .fp .three{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
@@ -110,8 +107,8 @@
         </section>
 
         <section class="card set"><h3>מידות (בס״מ)</h3>
-          <div class="win head"><span>גובה</span><span>רוחב</span><span>חצי</span></div>
-          ${d.rows.map((r, i) => `<div class="winbox"><div class="room"><b>${i + 1}</b><input data-fp="room" data-i="${i}" value="${esc(r.room || '')}" placeholder="איזה חדר? למשל: סלון" aria-label="חדר ${i + 1}"></div><div class="win">${num('h', r.h, 'גובה', i)}${num('w', r.w, 'רוחב', i)}
+          <div class="win head"><span>חדר</span><span>גובה</span><span>רוחב</span><span>חצי</span></div>
+          ${d.rows.map((r, i) => `<div class="winbox"><div class="win"><input class="room" data-fp="room" data-i="${i}" value="${esc(r.room || '')}" placeholder="${i === 0 ? 'סלון' : 'חדר'}" aria-label="חדר ${i + 1}">${num('h', r.h, 'גובה', i)}${num('w', r.w, 'רוחב', i)}
             <div class="half"><button type="button" class="${r.half === 'כן' ? 'on' : ''}" data-fp-half="${i}" data-v="כן">כן</button><button type="button" class="${r.half === 'לא' ? 'on' : ''}" data-fp-half="${i}" data-v="לא">לא</button></div></div></div>`).join('')}
           ${d.rows.length < MAX_ROWS ? `<button type="button" class="btn btn--ghost btn--sm" style="margin-top:8px" data-fp-addrow>${h.icon('plus')}עוד חלון</button>` : ''}
         </section>
