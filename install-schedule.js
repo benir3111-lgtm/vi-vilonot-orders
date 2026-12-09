@@ -174,26 +174,39 @@
     </section>`;
   }
 
-  function formCard(j, day) {
-    const custOpts = rows('customers').map(c => `<option value="${esc(c.name || '')}">`).join('');
-    return `<section class="card set job" data-lz-form="${esc(j.id || 'new')}">
-      <h3 style="margin:0 0 12px">${j.id ? 'עריכת משימה' : 'משימה חדשה'}</h3>
-      <div class="f"><label for="lz-name">מי / איפה</label><input id="lz-name" data-k="name" list="lz-custs" value="${esc(j.name || '')}" placeholder="רותי גרינברג" autocomplete="off"><datalist id="lz-custs">${custOpts}</datalist></div>
+  // טופס התקנה. בהוספה אפשר למלא כמה לקוחות בטופס אחד ("עוד לקוח"), ובעריכה מתקנים לקוח אחד
+  function custBlock(j, i, isNew) {
+    const id = k => `lz-${k}-${i}`;
+    return `<div class="lz-cust" data-i="${i}">
+      ${isNew ? `<div class="lz-cust__head"><b>לקוח ${i + 1}</b>${i ? `<button type="button" class="lz-cust__rm" data-lz-rmcust aria-label="הסרת הלקוח">×</button>` : ''}</div>` : ''}
+      <div class="f"><label for="${id('name')}">מי / איפה</label><input id="${id('name')}" data-k="name" list="lz-custs" value="${esc(j.name || '')}" placeholder="רותי גרינברג" autocomplete="off"></div>
       <div class="grid2">
-        <div class="f"><label for="lz-addr">רחוב ומספר</label><input id="lz-addr" data-k="address" value="${esc(j.address || '')}" placeholder="דנגור 12"></div>
-        <div class="f"><label for="lz-city">עיר</label><input id="lz-city" data-k="city" value="${esc(j.city || '')}" placeholder="בני ברק"></div>
+        <div class="f"><label for="${id('addr')}">רחוב ומספר</label><input id="${id('addr')}" data-k="address" value="${esc(j.address || '')}" placeholder="דנגור 12"></div>
+        <div class="f"><label for="${id('city')}">עיר</label><input id="${id('city')}" data-k="city" value="${esc(j.city || '')}" placeholder="בני ברק"></div>
       </div>
       <div class="grid3">
-        <div class="f"><label for="lz-floor">קומה</label><input id="lz-floor" data-k="floor" inputmode="numeric" value="${esc(j.floor || '')}"></div>
-        <div class="f"><label for="lz-apt">דירה</label><input id="lz-apt" data-k="apt" inputmode="numeric" value="${esc(j.apt || '')}"></div>
-        <div class="f"><label for="lz-time">שעה</label><input id="lz-time" data-k="time" type="time" value="${esc(j.time || '')}"></div>
+        <div class="f"><label for="${id('floor')}">קומה</label><input id="${id('floor')}" data-k="floor" inputmode="numeric" value="${esc(j.floor || '')}"></div>
+        <div class="f"><label for="${id('apt')}">דירה</label><input id="${id('apt')}" data-k="apt" inputmode="numeric" value="${esc(j.apt || '')}"></div>
+        <div class="f"><label for="${id('time')}">שעה</label><input id="${id('time')}" data-k="time" type="time" value="${esc(j.time || '')}"></div>
       </div>
       <div class="grid2">
-        <div class="f"><label for="lz-ph1">טלפון</label><input id="lz-ph1" data-k="phone" type="tel" inputmode="tel" value="${esc(j.phone || '')}"></div>
-        <div class="f"><label for="lz-ph2">טלפון נוסף</label><input id="lz-ph2" data-k="phone2" type="tel" inputmode="tel" value="${esc(j.phone2 || '')}"></div>
+        <div class="f"><label for="${id('ph1')}">טלפון</label><input id="${id('ph1')}" data-k="phone" type="tel" inputmode="tel" value="${esc(j.phone || '')}"></div>
+        <div class="f"><label for="${id('ph2')}">טלפון נוסף</label><input id="${id('ph2')}" data-k="phone2" type="tel" inputmode="tel" value="${esc(j.phone2 || '')}"></div>
       </div>
-      <div class="f"><label for="lz-task">מה לעשות</label><textarea id="lz-task" data-k="task" rows="3" placeholder="להתקין מסילות 2.30 ו-3.90">${esc(j.task || '')}</textarea></div>
-      <div class="grid2">
+      <div class="f"><label for="${id('task')}">מה לעשות</label><textarea id="${id('task')}" data-k="task" rows="3" placeholder="להתקין מסילות 2.30 ו-3.90">${esc(j.task || '')}</textarea></div>
+    </div>`;
+  }
+
+  function formCard(j, day) {
+    const custOpts = rows('customers').map(c => `<option value="${esc(c.name || '')}">`).join('');
+    const isNew = !j.id;
+    return `<section class="card set job" data-lz-form="${esc(j.id || 'new')}">
+      <style>.lz-cust+.lz-cust{border-top:2px dashed var(--line);margin-top:14px;padding-top:14px}.lz-cust__head{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;color:var(--accent);font-size:17px}.lz-cust__rm{width:36px;height:36px;border:1.5px solid var(--line);border-radius:50%;background:var(--surface);color:var(--muted);font-size:20px;cursor:pointer}</style>
+      <h3 style="margin:0 0 12px">${isNew ? 'התקנות חדשות' : 'עריכת משימה'}</h3>
+      <datalist id="lz-custs">${custOpts}</datalist>
+      <div class="lz-custs">${custBlock(j, 0, isNew)}</div>
+      ${isNew ? `<button type="button" class="btn btn--ghost" style="width:100%;margin:12px 0 4px" data-lz-more>${h.icon('plus')}עוד לקוח</button>` : ''}
+      <div class="grid2" style="margin-top:10px">
         <button type="button" class="btn btn--primary" data-lz-save="${esc(day)}">${h.icon('check')}שמירה</button>
         <button type="button" class="btn btn--ghost" data-lz-cancel>ביטול</button>
       </div>
@@ -249,7 +262,7 @@
     const nm = e.target.closest('[data-lz-form] [data-k="name"]');
     if (nm) {
       const c = rows('customers').find(x => (x.name || '').trim() === nm.value.trim());
-      const form = nm.closest('[data-lz-form]');
+      const form = nm.closest('.lz-cust') || nm.closest('[data-lz-form]');
       if (c) [['address', c.address], ['city', c.area], ['phone', c.phone]].forEach(([k, v]) => { const el = form.querySelector(`[data-k="${k}"]`); if (el && !el.value && v) el.value = v; });
     }
   });
@@ -277,7 +290,7 @@
     if (rok) { const r = rows(RAILS).find(x => x.id === rok.closest('[data-rail]').dataset.rail); if (r) { await h.save(RAILS, { ...r, done: !r.done }); h.render(); } return; }
     const rrm = t.closest('[data-rail-rm]');
     if (rrm) { const id = rrm.closest('[data-rail]').dataset.rail; await h.remove(RAILS, id); h.render(); return; }
-    if (t.closest('[data-lz-new]')) { editing = 'new'; h.render(); setTimeout(() => document.getElementById('lz-name')?.focus(), 0); return; }
+    if (t.closest('[data-lz-new]')) { editing = 'new'; h.render(); setTimeout(() => document.getElementById('lz-name-0')?.focus(), 0); return; }
     if (t.closest('[data-lz-cancel]')) { editing = null; h.render(); return; }
     const ed = t.closest('[data-lz-edit]');
     if (ed) { editing = ed.dataset.lzEdit; h.render(); return; }
@@ -289,17 +302,37 @@
       if (j && confirm('למחוק את המשימה?')) { editing = null; await h.remove(JOBS, j.id); h.render(); }
       return;
     }
+    const more = t.closest('[data-lz-more]');
+    if (more) {
+      const wrap = more.closest('[data-lz-form]').querySelector('.lz-custs');
+      const i = wrap.querySelectorAll('.lz-cust').length;
+      wrap.insertAdjacentHTML('beforeend', custBlock({}, i, true));
+      const name = document.getElementById(`lz-name-${i}`);
+      if (name) { name.scrollIntoView({ block: 'center', behavior: 'smooth' }); setTimeout(() => name.focus(), 250); }
+      return;
+    }
+    const rmc = t.closest('[data-lz-rmcust]');
+    if (rmc) {
+      const wrap = rmc.closest('.lz-custs');
+      rmc.closest('.lz-cust').remove();
+      wrap.querySelectorAll('.lz-cust__head b').forEach((b, n) => { b.textContent = `לקוח ${n + 1}`; });
+      return;
+    }
     const sv = t.closest('[data-lz-save]');
     if (sv) {
       const form = sv.closest('[data-lz-form]');
-      const data = {};
-      form.querySelectorAll('[data-k]').forEach(el => { data[el.dataset.k] = el.value.trim(); });
-      if (!data.name && !data.task) { h.toast('כתוב לפחות מי או מה לעשות'); return; }
+      const list = [...form.querySelectorAll('.lz-cust')].map(blk => {
+        const data = {};
+        blk.querySelectorAll('[data-k]').forEach(el => { data[el.dataset.k] = el.value.trim(); });
+        return data;
+      }).filter(d => Object.values(d).some(Boolean));
+      if (!list.length || list.some(d => !d.name && !d.task)) { h.toast('בכל לקוח כתוב לפחות מי או מה לעשות'); return; }
       const old = form.dataset.lzForm !== 'new' && rows(JOBS).find(x => x.id === form.dataset.lzForm);
       sv.disabled = true;
       try {
-        await h.save(JOBS, { ...(old || { id: uuid(), date: sv.dataset.lzSave, done: false, order: Date.now() }), ...data });
-        editing = null; h.render(); h.toast('המשימה נשמרה');
+        if (old) await h.save(JOBS, { ...old, ...list[0] });
+        else { const base = Date.now(); for (let n = 0; n < list.length; n++) await h.save(JOBS, { id: uuid(), date: sv.dataset.lzSave, done: false, order: base + n, ...list[n] }); }
+        editing = null; h.render(); h.toast(list.length > 1 ? `${list.length} התקנות נשמרו` : 'המשימה נשמרה');
       } catch (err) { h.toast(err.message || 'השמירה נכשלה'); sv.disabled = false; }
       return;
     }
