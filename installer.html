@@ -103,7 +103,7 @@
       var html = '';
       if (rails.length) {
         html += '<h2>מסילות להכין</h2><div class="card">' + rails.filter(function (r) { return r.len; }).map(function (r) {
-          return '<div class="rail ' + (r.done ? 'ok' : '') + '" data-id="' + esc(r.id) + '" data-done="' + (r.done ? 1 : 0) + '"><span class="chk">✓</span><span><b>' + esc(r.len) + ' מטר</b>' + (+r.qty > 1 ? ' × ' + esc(r.qty) : '') + (r.who ? ' · ' + esc(r.who) : '') + '</span></div>';
+          return '<div class="rail ' + (r.done ? 'ok' : '') + '" data-id="' + esc(r.id) + '" data-done="' + (r.done ? 1 : 0) + '"><span class="chk">✓</span><span>' + (r.who ? esc(r.who) + ' · ' : '') + '<b>' + esc(r.len) + ' מטר</b></span></div>';
         }).join('') + '</div>';
       }
       if (ts.length) html += '<h2>משימות · ' + ts.filter(function (t) { return t.done; }).length + ' מתוך ' + ts.length + ' בוצעו</h2>';

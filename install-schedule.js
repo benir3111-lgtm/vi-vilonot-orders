@@ -93,11 +93,11 @@
         .rails{padding:14px 12px;margin:12px 0 0}
         .rails h3{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0 0 10px}
         .rails h3 small{font-size:14px;color:var(--muted);font-weight:600}
-        .rail{display:grid;grid-template-columns:36px 60px 42px minmax(0,1fr) 24px;gap:5px;align-items:center;padding:4px 0}
+        .rail{display:grid;grid-template-columns:36px minmax(0,1fr) 84px 24px;gap:5px;align-items:center;padding:4px 0}
         .rail.head{font-size:13px;color:var(--muted);font-weight:700;text-align:center;padding:0}
         .rail input{width:100%;min-width:0;min-height:46px;padding:6px 6px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;font-size:16px;text-align:center}
         .rail input:focus{border-color:var(--accent);outline:none}
-        .rail input[data-r="who"]{text-align:right;font-size:14px}
+        .rail input[data-r="who"]{text-align:right;padding:6px 10px}
         .rail.ok input{text-decoration:line-through;opacity:.55}
         .rail__chk{width:36px;height:36px;border:1.5px solid var(--line);border-radius:50%;background:var(--surface);display:grid;place-items:center;cursor:pointer;color:transparent}
         .rail__chk .i{width:20px;height:20px}
@@ -134,17 +134,16 @@
 
   function railsCard(day, list) {
     const rs = railsOf(day);
-    const pieces = rs.reduce((a, r) => a + (num(r.qty) || 1), 0);
-    const meters = rs.reduce((a, r) => a + num(r.len) * (num(r.qty) || 1), 0);
+    const pieces = rs.length;
+    const meters = rs.reduce((a, r) => a + num(r.len), 0);
     const names = [...new Set(list.map(j => j.name).filter(Boolean))].map(n => `<option value="${esc(n)}">`).join('');
     return `<section class="card set rails">
       <h3>הכנת מסילות${rs.length ? `<small>${pieces} מסילות · ${Math.round(meters * 100) / 100} מטר</small>` : ''}</h3>
-      ${rs.length ? `<div class="rail head"><span>מוכן</span><span>אורך (מטר)</span><span>כמות</span><span>למי</span><span></span></div>
+      ${rs.length ? `<div class="rail head"><span>מוכן</span><span>שם</span><span>אורך (מטר)</span><span></span></div>
       ${rs.map(r => `<div class="rail ${r.done ? 'ok' : ''}" data-rail="${esc(r.id)}">
         <button type="button" class="rail__chk" data-rail-ok aria-label="${r.done ? 'מוכן. לחיצה מבטלת' : 'סימון שהמסילה מוכנה'}">${h.icon('check')}</button>
+        <input data-r="who" list="rail-names" value="${esc(r.who || '')}" placeholder="שם" aria-label="שם">
         <input data-r="len" inputmode="decimal" value="${esc(r.len || '')}" placeholder="2.30" aria-label="אורך במטר">
-        <input data-r="qty" inputmode="numeric" value="${esc(r.qty || '')}" placeholder="1" aria-label="כמות">
-        <input data-r="who" list="rail-names" value="${esc(r.who || '')}" placeholder="למי" aria-label="למי">
         <button type="button" class="rail__rm" data-rail-rm aria-label="מחיקת השורה">×</button>
       </div>`).join('')}<datalist id="rail-names">${names}</datalist>` : '<p class="muted" style="margin:0 0 10px">מה צריך לחתוך ולהכין למסילות של היום הזה.</p>'}
       <button type="button" class="btn btn--ghost btn--sm" style="margin-top:8px" data-rail-add="${esc(day)}">${h.icon('plus')}עוד מסילה</button>
@@ -226,7 +225,7 @@
     const rs = railsOf(day).filter(r => r.len);
     if (rs.length) {
       L.push(''); L.push('*מסילות להכין:*');
-      rs.forEach(r => L.push(`• ${r.len} מטר${num(r.qty) > 1 ? ` × ${r.qty}` : ''}${r.who ? ` · ${r.who}` : ''}`));
+      rs.forEach(r => L.push(`• ${r.who ? `${r.who} · ` : ''}${r.len} מטר`));
     }
     const link = installerLink(day);
     if (link) { L.push(''); L.push('*כשמסיימים משימה, מסמנים וי כאן:*'); L.push(link); }
