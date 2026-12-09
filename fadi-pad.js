@@ -7,7 +7,7 @@
   const TABLE = 'fadi_pad';
   const FIRST_NUM = 2116;
   const MAX_ROWS = 7;
-  const PLEATS = [{ v: 'אמריקאי', label: 'אמריקאי' }, { v: 'גלי', label: 'גלי' }, { v: 'שטוח', label: 'שטוח' }];
+  const PLEATS = [{ v: 'אמריקאי', label: 'אמריקאי' }, { v: 'בננה', label: 'בננה' }, { v: 'שטוח', label: 'שטוח' }];
   const STEIFS = ['20', '15', '12', '10'];
   const BLUE = '#1E40AF';
 
@@ -24,7 +24,7 @@
   // ---------- אייקונים של סוגי הקפל, כמו בפנקס ----------
   const pleatSvg = v => v === 'אמריקאי'
     ? '<svg viewBox="0 0 60 30" width="54" height="27" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 6v20h24V6M32 6v20h24V6M18 6v14M46 6v14"/></svg>'
-    : v === 'גלי'
+    : v === 'בננה'
       ? '<svg viewBox="0 0 60 40" width="44" height="30" fill="none" stroke="currentColor" stroke-width="3"><path d="M40 2c8 14 0 32-24 36 14-8 20-22 16-34"/></svg>'
       : '<svg viewBox="0 0 60 30" width="54" height="27" fill="none" stroke="currentColor" stroke-width="3"><path d="M2 26h14V4h28v22h14"/></svg>';
 
@@ -45,6 +45,7 @@
       draft = saved ? JSON.parse(JSON.stringify(saved)) : blank(params.get('order'));
       draftKey = key;
       if (!draft.rows || !draft.rows.length) draft.rows = [{ half: '', h: '', w: '' }];
+      if (draft.pleat === 'גלי') draft.pleat = 'בננה';
     }
     return formView();
   };
@@ -242,7 +243,7 @@
     F(11); T('שטוח', 120, 228, 'center');
     ctx.beginPath(); ctx.moveTo(80, 258); ctx.lineTo(108, 258); ctx.lineTo(108, 236); ctx.lineTo(133, 236); ctx.lineTo(133, 258); ctx.lineTo(160, 258); ctx.stroke();
     if (d.pleat === 'אמריקאי') ring(533, 244, 44, 26);
-    if (d.pleat === 'גלי') ring(330, 240, 34, 28);
+    if (d.pleat === 'בננה' || d.pleat === 'גלי') ring(330, 240, 34, 28);
     if (d.pleat === 'שטוח') ring(120, 244, 52, 26);
     line(48, 592, 268);
 
