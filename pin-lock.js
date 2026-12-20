@@ -11,6 +11,12 @@
   const AWAY_MS = 60 * 1000;
   const RESET_FLAG = 'vi-pin-reset';
   let unlocked = false, started = false, hiddenAt = 0, fails = 0, blockedUntil = 0;
+  // רענון של הדף (למשל משיכה למטה) לא נועל מחדש, אם היית בפנים בדקה האחרונה
+  const ALIVE = 'vi-pin-alive';
+  try { const t = Number(sessionStorage.getItem(ALIVE)); if (t && Date.now() - t < AWAY_MS) unlocked = true; } catch (_) {}
+  const keepAlive = () => { try { if (unlocked) sessionStorage.setItem(ALIVE, String(Date.now())); else sessionStorage.removeItem(ALIVE); } catch (_) {} };
+  window.addEventListener('pagehide', keepAlive);
+  window.addEventListener('beforeunload', keepAlive);
 
   const lockRow = () => (h.rows[TABLE] || [])[0];
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
@@ -136,7 +142,7 @@
   }).observe(app, { childList: true, subtree: false });
   app.addEventListener('click', e => {
     if (e.target.closest('[data-pin-change]')) show(lockRow() ? 'change' : 'set');
-    if (e.target.closest('[data-pin-lock]')) { unlocked = false; check(); }
+    if (e.target.closest('[data-pin-lock]')) { unlocked = false; keepAlive(); check(); }
   });
   if (app.querySelector('.app')) { started = true; check(); }
   document.addEventListener('visibilitychange', () => {
