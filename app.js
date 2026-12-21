@@ -478,6 +478,9 @@
   const helpers = {
     get rows() { return DB.rows; },
     get settings() { return DB.settings; },
+    get sb() { return sb; },
+    get ws() { return ws; },
+    get me() { return session && session.user && session.user.email; },
     table: T, field: F, display, money, relDay, esc, icon, itemHtml,
     top: (title, sub, back) => topHtml(title, sub, back),
     save: (tableId, row) => api.save(tableId, row),

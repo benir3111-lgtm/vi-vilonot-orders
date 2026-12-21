@@ -91,7 +91,7 @@ window.BLUEPRINT = {
   ],
 
   nav: ['orders', 'customers', 'suppliers'],
-  extraNav: [{ view: 'money', label: 'כסף', icon: 'wallet' }, { view: 'install', label: 'לו״ז', icon: 'calendar' }],
+  extraNav: [{ view: 'chats', label: 'וואטסאפ', icon: 'chat' }, { view: 'money', label: 'כסף', icon: 'wallet' }, { view: 'install', label: 'לו״ז', icon: 'calendar' }],
   hideMore: true,
 
   dashboard: {
