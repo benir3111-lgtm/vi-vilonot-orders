@@ -114,7 +114,7 @@
       L.push('תודה שפנית אלינו. הנה הצעת המחיר שלך:', '', `*הצעת מחיר${numTxt(o)}*`);
       if (o.fabric) L.push(`סוג בד: ${o.fabric}`);
       if (sizes.length) L.push('מידות:', ...sizes);
-      if (price) { L.push(`מחיר: ${m$(price)}`); if (paid) L.push(`שולם: ${m$(paid)}`, `נשאר לתשלום: ${m$(left)}`); }
+      if (price) { L.push(`מחיר: ${m$(price)}`); if (paid) L.push(`שולם: ${m$(paid)}${o.payMethod ? ` (${o.payMethod})` : ''}`, `נשאר לתשלום: ${m$(left)}`); }
       if (terms.length) L.push('', '*תנאים*', ...terms);
       L.push('', 'כדי לאשר את ההזמנה, אפשר פשוט להשיב להודעה הזו.');
     } else {
@@ -123,7 +123,7 @@
       if (sizes.length) L.push('מידות:', ...sizes);
       if (o.orderDate) L.push(`תאריך ההזמנה: ${fmtDay(o.orderDate)}`);
       L.push(o.install ? `התקנה: ${fmtDay(o.install)}${fmtTime(o.install)}` : 'מועד ההתקנה: נתאם איתך בהמשך');
-      if (price) { L.push('', `סה״כ: ${m$(price)}`); if (paid) L.push(`שולם: ${m$(paid)}`); L.push(`נשאר לתשלום: ${m$(left)}`); }
+      if (price) { L.push('', `סה״כ: ${m$(price)}`); if (paid) L.push(`שולם: ${m$(paid)}${o.payMethod ? ` (${o.payMethod})` : ''}`); L.push(`נשאר לתשלום: ${m$(left)}`); }
     }
     L.push('', 'לכל שאלה, אנחנו כאן.', 'וי וילונות');
     return L.join('\n');
@@ -228,7 +228,7 @@
       ensureNum(o);
       const cost = costOf(o), profit = num(o.price) - cost, left = leftOf(o);
       const c = custOf(o);
-      const msg = `שלום ${c ? c.name : ''}, כאן וי וילונות.\nסה״כ: ${m$(o.price)}\nשולם: ${m$(o.paid)}\nנשאר לתשלום: ${m$(left)}\nתודה!`;
+      const msg = `שלום ${c ? c.name : ''}, כאן וי וילונות.\nסה״כ: ${m$(o.price)}\nשולם: ${m$(o.paid)}${o.payMethod ? ` (${o.payMethod})` : ''}\nנשאר לתשלום: ${m$(left)}\nתודה!`;
       const lateBy = ['בתפירה', 'מוכן להתקנה'].includes(o.status) ? daysAgo(when(o, 'orderDate')) : 0;
       const moneyCard = card(`<h3>הכסף בהזמנה</h3>
         ${line('מחיר ללקוח', m$(o.price))}

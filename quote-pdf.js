@@ -87,7 +87,7 @@
     if (price) {
       y += 60;
       const lines = [['סה״כ לתשלום', V.money(price), true]];
-      if (paid) lines.push(['שולם', V.money(paid)], ['נשאר לתשלום', V.money(V.leftOf(o)), true]);
+      if (paid) lines.push([o.payMethod ? `שולם · ${o.payMethod}` : 'שולם', V.money(paid)], ['נשאר לתשלום', V.money(V.leftOf(o)), true]);
       const boxH = 70 + lines.length * 64;
       ctx.fillStyle = C.ink; roundRect(ctx, M, y, W - 2 * M, boxH, 28); ctx.fill();
       let ly = y + 30;
