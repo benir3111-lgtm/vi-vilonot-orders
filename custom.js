@@ -114,7 +114,7 @@
       L.push('תודה שפנית אלינו. הנה הצעת המחיר שלך:', '', `*הצעת מחיר${numTxt(o)}*`);
       if (o.fabric) L.push(`סוג בד: ${o.fabric}`);
       if (sizes.length) L.push('מידות:', ...sizes);
-      if (price) L.push(`מחיר: ${m$(price)}`);
+      if (price) { L.push(`מחיר: ${m$(price)}`); if (paid) L.push(`שולם: ${m$(paid)}`, `נשאר לתשלום: ${m$(left)}`); }
       if (terms.length) L.push('', '*תנאים*', ...terms);
       L.push('', 'כדי לאשר את ההזמנה, אפשר פשוט להשיב להודעה הזו.');
     } else {
