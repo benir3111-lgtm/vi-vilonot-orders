@@ -41,6 +41,8 @@
   // מכירה: הזמנה שהגיעה לתפירה, או שהלקוח כבר שילם עליה מקדמה
   const confirmed = o => CONFIRMED.includes(o.status) || num(o.paid) > 0;
   const custOf = o => rows('customers').find(c => c.id === o.customer);
+  // רחלי: סניף הצפון. היא מוכרת ומתקינה לבד, והכסף עובר דרכנו. מזוהה לפי "(רחלי)" בשם הלקוח
+  const isRacheli = o => /\(\s*רחלי/.test((custOf(o) || {}).name || '');
   function supplierDebt(s) {
     const mine = (rows('suppliers').find(isFadi) || {}).id === s.id;
     const bought = sum(rows('purchases').filter(p => p.supplier === s.id), 'amount') + (mine ? sum(fadiPages(), 'cost') : 0);
@@ -55,7 +57,7 @@
     const cost = sum(orders, costOf) + sum(fadiPages().filter(p => !sold(p.orderId) && sameMonth(when(p, 'date'), y, m)), 'cost');
     return { orders, sales, cost, profit: sales - cost };
   }
-  const late = () => rows('orders').filter(o => ['בתפירה', 'מוכן להתקנה'].includes(o.status) && daysAgo(when(o, 'orderDate')) > LATE_DAYS);
+  const late = () => rows('orders').filter(o => !isRacheli(o) && ['בתפירה', 'מוכן להתקנה'].includes(o.status) && daysAgo(when(o, 'orderDate')) > LATE_DAYS);
 
   // ---------- מחירים מהמתפרה ----------
   function fadiCosts() {
@@ -94,7 +96,12 @@
     const base = new Date(); base.setDate(1); base.setMonth(base.getMonth() + off);
     const y = base.getFullYear(), m = base.getMonth();
     const s = monthStats(y, m);
-    const owed = rows('orders').filter(o => confirmed(o) && leftOf(o) > 0).sort((a, b) => leftOf(b) - leftOf(a));
+    const allOwed = rows('orders').filter(o => confirmed(o) && leftOf(o) > 0).sort((a, b) => leftOf(b) - leftOf(a));
+    const owed = allOwed.filter(o => !isRacheli(o)), owedR = allOwed.filter(isRacheli);
+    const monthR = s.orders.filter(isRacheli);
+    const owedItem = o => { const c = custOf(o); return `<a class="item" href="#/t/orders/${h.esc(o.id)}">
+          <span class="item__main"><b>${h.esc(c ? c.name : '')}</b><small>${o.fabric ? h.esc(o.fabric) + ' · ' : ''}${h.esc(o.status)}</small></span>
+          <span class="item__end"><span class="money ltr">${h.esc(m$(leftOf(o)))}</span><small>מתוך <span class="ltr">${h.esc(m$(o.price))}</span></small></span></a>`; };
     const sups = rows('suppliers').map(x => ({ x, ...supplierDebt(x) })).sort((a, b) => b.owe - a.owe);
     const history = Array.from({ length: 12 }, (_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); return { d, ...monthStats(d.getFullYear(), d.getMonth()) }; });
 
@@ -112,9 +119,10 @@
       </div>
 
       <section class="section"><div class="section__head"><h2>לקוחות שעוד חייבים לך · <span class="ltr">${m$(sum(owed, leftOf))}</span></h2></div>
-        <div class="list">${owed.length ? owed.map(o => { const c = custOf(o); return `<a class="item" href="#/t/orders/${h.esc(o.id)}">
-          <span class="item__main"><b>${h.esc(c ? c.name : '')}</b><small>${o.fabric ? h.esc(o.fabric) + ' · ' : ''}${h.esc(o.status)}</small></span>
-          <span class="item__end"><span class="money ltr">${h.esc(m$(leftOf(o)))}</span><small>מתוך <span class="ltr">${h.esc(m$(o.price))}</span></small></span></a>`; }).join('') : '<div class="empty"><b>כולם שילמו</b>אין לקוח שחייב לך כסף.</div>'}</div></section>
+        <div class="list">${owed.length ? owed.map(owedItem).join('') : '<div class="empty"><b>כולם שילמו</b>אין לקוח שחייב לך כסף.</div>'}</div></section>
+      ${owedR.length || monthR.length ? `<section class="section" id="vi-racheli"><div class="section__head"><h2>רחלי, סניף הצפון · <span class="ltr">${m$(sum(owedR, leftOf))}</span></h2></div>
+        <p class="muted" style="padding:0 20px;margin:0 0 10px">הסכום שנשאר לקבל דרך רחלי. החודש: ${monthR.length} הזמנות, מכירות <span class="ltr">${m$(sum(monthR, 'price'))}</span>, קניות <span class="ltr">${m$(sum(monthR, costOf))}</span>.</p>
+        <div class="list">${owedR.map(owedItem).join('')}</div></section>` : ''}
 
       <section class="section"><div class="section__head"><h2>לשלם למתפרה ולספקים · <span class="ltr">${m$(sum(sups, x => Math.max(0, x.owe)))}</span></h2><a href="#/t/supplierPayments/new">+ תשלום</a></div>
         <div class="list">${sups.length ? sups.map(x => `<a class="item" href="#/t/suppliers/${h.esc(x.x.id)}">
@@ -235,7 +243,7 @@
     finally { a.disabled = false; }
   });
   // לשימוש בקובץ ה-PDF
-  window.ViOrder = { sizeLines, fmtDay, fmtTime, hebDate, leftOf, custOf, money: m$ };
+  window.ViOrder = { sizeLines, fmtDay, fmtTime, hebDate, leftOf, custOf, isRacheli, money: m$ };
   document.addEventListener('click', async e => {
     const b = e.target.closest('[data-vi-pdf]');
     if (!b || !window.ViQuote) return;
@@ -268,7 +276,7 @@
       const cost = costOf(o), profit = num(o.price) - cost, left = leftOf(o);
       const c = custOf(o);
       const msg = `שלום ${c ? c.name : ''}, כאן וי וילונות.\nסה״כ: ${m$(o.price)}\nשולם: ${m$(o.paid)}${o.payMethod ? ` (${o.payMethod})` : ''}\nנשאר לתשלום: ${m$(left)}\nתודה!`;
-      const lateBy = ['בתפירה', 'מוכן להתקנה'].includes(o.status) ? daysAgo(when(o, 'orderDate')) : 0;
+      const lateBy = !isRacheli(o) && ['בתפירה', 'מוכן להתקנה'].includes(o.status) ? daysAgo(when(o, 'orderDate')) : 0;
       const moneyCard = card(`<h3>הכסף בהזמנה</h3>
         ${line('מחיר ללקוח', m$(o.price))}
         ${line('קניות מספקים', m$(cost))}

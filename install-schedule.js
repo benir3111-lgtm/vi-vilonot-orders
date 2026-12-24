@@ -58,7 +58,7 @@
     const inst = installer();
     const st = h.field(h.table('orders'), 'status');
     const colorOf = v => { const x = st && (st.options || []).find(y => y.v === v); return x ? x.color : 'gray'; };
-    const waiting = rows('orders').filter(o => ['בתפירה', 'מוכן להתקנה'].includes(o.status) && !(o.install && new Date(o.install) >= today));
+    const waiting = rows('orders').filter(o => !(window.ViOrder && ViOrder.isRacheli(o)) && ['בתפירה', 'מוכן להתקנה'].includes(o.status) && !(o.install && new Date(o.install) >= today));
     const later = []; // ימים קרובים אחרי השבוע המוצג, שיש בהם משימות
     for (let i = 7; i < 60; i++) { const d = new Date(today); d.setDate(d.getDate() + i); const n = jobsOf(ymd(d)).length; if (n) later.push({ d, n }); }
 
