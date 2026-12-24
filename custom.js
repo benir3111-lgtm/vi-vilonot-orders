@@ -33,22 +33,60 @@
   const intl = s => { let d = String(s || '').replace(/\D/g, ''); if (d.startsWith('972')) return d; if (d.startsWith('0')) d = d.slice(1); return '972' + d; };
   const m$ = n => h.money(n) || '₪0';
 
-  const costOf = o => sum(rows('purchases').filter(p => p.order === o.id), 'amount');
+  // כל דף שנשלח לפאדי הוא חוב למתפרה, לפי המחיר שנרשם עליו במסך הכסף
+  const isFadi = s => /פאדי/.test((s && s.name) || '');
+  const fadiPages = () => rows('fadi_pad').slice().sort((a, b) => num(b.num) - num(a.num));
+  const costOf = o => sum(rows('purchases').filter(p => p.order === o.id), 'amount') + sum(fadiPages().filter(p => p.orderId === o.id), 'cost');
   const leftOf = o => Math.max(0, num(o.price) - num(o.paid));
-  const confirmed = o => CONFIRMED.includes(o.status);
+  // מכירה: הזמנה שהגיעה לתפירה, או שהלקוח כבר שילם עליה מקדמה
+  const confirmed = o => CONFIRMED.includes(o.status) || num(o.paid) > 0;
   const custOf = o => rows('customers').find(c => c.id === o.customer);
   function supplierDebt(s) {
-    const bought = sum(rows('purchases').filter(p => p.supplier === s.id), 'amount');
+    const mine = (rows('suppliers').find(isFadi) || {}).id === s.id;
+    const bought = sum(rows('purchases').filter(p => p.supplier === s.id), 'amount') + (mine ? sum(fadiPages(), 'cost') : 0);
     const paid = sum(rows('supplierPayments').filter(p => p.supplier === s.id), 'amount');
     return { bought, paid, owe: bought - paid };
   }
   function monthStats(y, m) {
     const orders = rows('orders').filter(o => confirmed(o) && sameMonth(when(o, 'orderDate'), y, m));
     const sales = sum(orders, 'price');
-    const cost = sum(orders, costOf);
+    // דפים לפאדי שלא מחוברים למכירה נספרים לפי התאריך של הדף
+    const sold = id => rows('orders').some(o => o.id === id && confirmed(o));
+    const cost = sum(orders, costOf) + sum(fadiPages().filter(p => !sold(p.orderId) && sameMonth(when(p, 'date'), y, m)), 'cost');
     return { orders, sales, cost, profit: sales - cost };
   }
   const late = () => rows('orders').filter(o => ['בתפירה', 'מוכן להתקנה'].includes(o.status) && daysAgo(when(o, 'orderDate')) > LATE_DAYS);
+
+  // ---------- מחירים מהמתפרה ----------
+  function fadiCosts() {
+    const list = fadiPages();
+    if (!list.length) return '';
+    const missing = list.filter(p => !num(p.cost)).length;
+    return `<style>.vi-cost{display:flex;align-items:center;gap:12px;cursor:default}.vi-cost .money-in{flex:none;width:124px;position:relative}.vi-cost .money-in input{width:100%;box-sizing:border-box;height:48px;padding:0 12px 0 34px;font:600 17px Heebo,sans-serif;color:var(--text);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;text-align:right}.vi-cost .money-in b{position:absolute;left:13px;top:12px;color:var(--muted)}</style>
+      <section class="section" id="vi-fadi-costs"><div class="section__head"><h2>כמה עולה כל דף במתפרה</h2></div>
+        <p class="muted" style="padding:0 20px;margin:0 0 10px">${missing ? `חסר מחיר ב-${missing} דפים. רושמים את הסכום ליד כל דף, והחוב מתעדכן לבד.` : 'לכל הדפים יש מחיר.'}</p>
+        <div class="list">${list.map(p => { const d = new Date(p.date); return `<label class="item vi-cost">
+          <span class="item__main"><b>${h.esc(p.customer || 'בלי שם לקוח')}</b><small>דף ${h.esc(p.num || '')}${p.date && !isNaN(d) ? ' · ' + d.toLocaleDateString('he-IL') : ''}${p.sentAt ? '' : ' · טיוטה'}</small></span>
+          <span class="money-in"><input type="text" inputmode="decimal" dir="ltr" data-vi-cost="${h.esc(p.id)}" value="${h.esc(p.cost || '')}" placeholder="0" aria-label="מחיר לדף ${h.esc(p.num || '')}"><b>₪</b></span></label>`; }).join('')}</div></section>`;
+  }
+  let costDirty = false;
+  // מציירים מחדש רק כשלא מקלידים במחיר אחר, כדי לא לסגור את המקלדת
+  const costRefresh = () => setTimeout(() => {
+    const a = document.activeElement;
+    if (!costDirty || (a && a.matches && a.matches('[data-vi-cost]')) || !location.hash.startsWith('#/x/money')) return;
+    costDirty = false;
+    const top = window.scrollY; h.render(); window.scrollTo(0, top);
+  }, 60);
+  document.addEventListener('change', async e => {
+    const el = e.target.closest && e.target.closest('[data-vi-cost]');
+    if (!el) return;
+    const p = rows('fadi_pad').find(x => x.id === el.dataset.viCost);
+    if (!p) return;
+    const v = el.value.replace(/[^\d.]/g, '');
+    try { await h.save('fadi_pad', { ...p, cost: v ? num(v) : '' }); costDirty = true; h.toast('המחיר נשמר'); costRefresh(); }
+    catch (err) { h.toast(err.message || 'השמירה נכשלה, נסה שוב'); }
+  });
+  document.addEventListener('focusout', e => { if (e.target.matches && e.target.matches('[data-vi-cost]')) costRefresh(); });
 
   // ---------- מסך הכסף ----------
   LazyApp.view('money', params => {
@@ -78,16 +116,17 @@
           <span class="item__main"><b>${h.esc(c ? c.name : '')}</b><small>${o.fabric ? h.esc(o.fabric) + ' · ' : ''}${h.esc(o.status)}</small></span>
           <span class="item__end"><span class="money ltr">${h.esc(m$(leftOf(o)))}</span><small>מתוך <span class="ltr">${h.esc(m$(o.price))}</span></small></span></a>`; }).join('') : '<div class="empty"><b>כולם שילמו</b>אין לקוח שחייב לך כסף.</div>'}</div></section>
 
-      <section class="section"><div class="section__head"><h2>כמה אתה חייב לספקים · <span class="ltr">${m$(sum(sups, x => Math.max(0, x.owe)))}</span></h2><a href="#/t/supplierPayments/new">+ תשלום</a></div>
+      <section class="section"><div class="section__head"><h2>לשלם למתפרה ולספקים · <span class="ltr">${m$(sum(sups, x => Math.max(0, x.owe)))}</span></h2><a href="#/t/supplierPayments/new">+ תשלום</a></div>
         <div class="list">${sups.length ? sups.map(x => `<a class="item" href="#/t/suppliers/${h.esc(x.x.id)}">
           <span class="item__main"><b>${h.esc(x.x.name)}</b><small>קנית <span class="ltr">${h.esc(m$(x.bought))}</span> · שילמת <span class="ltr">${h.esc(m$(x.paid))}</span></small></span>
           <span class="item__end"><span class="money ltr" style="${x.owe > 0 ? 'color:var(--c-red)' : 'color:var(--c-green)'}">${h.esc(x.owe > 0 ? m$(x.owe) : x.owe < 0 ? 'זכות ' + m$(-x.owe) : 'מאוזן')}</span></span></a>`).join('') : '<div class="empty"><b>עוד אין ספקים</b>הוסף ספק כדי לעקוב אחרי מה שאתה חייב לו.</div>'}</div></section>
+      ${fadiCosts()}
 
       <section class="section"><div class="section__head"><h2>12 החודשים האחרונים</h2></div>
         <div class="list">${history.map(r => `<a class="item" href="#/x/money?m=${-history.indexOf(r)}">
           <span class="item__main"><b>${MONTHS[r.d.getMonth()]} ${r.d.getFullYear()} · ${hebMonths(r.d.getFullYear(), r.d.getMonth())}</b><small>${r.orders.length} הזמנות · מכירות <span class="ltr">${h.esc(m$(r.sales))}</span></small></span>
           <span class="item__end"><span class="money ltr">${h.esc(m$(r.profit))}</span><small>רווח</small></span></a>`).join('')}</div></section>
-      <p class="muted" style="padding:0 20px 120px">החודש נקבע לפי תאריך ההזמנה. נספרות רק הזמנות שאושרו (מתפירה והלאה). הרווח הוא מחיר ללקוח פחות כל הקניות שרשומות על ההזמנה.</p>`;
+      <p class="muted" style="padding:0 20px 120px">החודש נקבע לפי תאריך ההזמנה. נספרות הזמנות שהלקוח שילם עליהן מקדמה, או שהגיעו לתפירה. הרווח הוא המכירות פחות הקניות מספקים והמחירים של הדפים מהמתפרה.</p>`;
   });
 
   // ---------- תוספות למסכים של המנוע ----------
@@ -276,7 +315,7 @@
       const wrap = document.createElement('div'); wrap.className = 'vi-extra';
       wrap.innerHTML = `<a class="card set" href="#/x/money" style="display:flex;justify-content:space-between;align-items:center;text-decoration:none;color:inherit">
           <span><small class="muted">רווח החודש</small><br><b class="ltr" style="font-size:28px;color:var(--accent)">${m$(s.profit)}</b></span>
-          <span class="muted" style="text-align:left">מכירות <span class="ltr">${m$(s.sales)}</span><br>לגבות <span class="ltr">${m$(sum(rows('orders').filter(confirmed), leftOf))}</span></span></a>
+          <span class="muted" style="text-align:left">מכירות <span class="ltr">${m$(s.sales)}</span><br>לגבות <span class="ltr">${m$(sum(rows('orders').filter(confirmed), leftOf))}</span><br>לשלם לספקים <span class="ltr">${m$(sum(rows('suppliers'), s => Math.max(0, supplierDebt(s).owe)))}</span></span></a>
         ${lateList.length ? `<section class="section"><div class="section__head"><h2 style="color:var(--c-red)">עברו ${LATE_DAYS} יום ועוד לא הותקנו</h2></div><div class="list">${lateList.map(o => h.itemHtml(h.table('orders'), o)).join('')}</div></section>` : ''}`;
       kpis.after(wrap);
       // בענן, בכניסה הראשונה: מוסיפים לבד את שמות הספקים (פאדי, אלי, מרסל)

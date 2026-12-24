@@ -207,6 +207,9 @@
     if (!draft.num) draft.num = String(nextNum());
     draft.rows = draft.rows.filter((r, i) => i === 0 || r.h || r.w || r.half || r.room);
     Object.assign(draft, extra || {});
+    // המחיר נרשם במסך הכסף, אז לא דורסים אותו בשמירה של הדף
+    const cur = pages().find(p => p.id === draft.id);
+    if (cur && cur.cost != null) draft.cost = cur.cost;
     await h.save(TABLE, JSON.parse(JSON.stringify(draft)));
     const q = '#/x/fadi?id=' + draft.id;
     if (location.hash !== q) history.replaceState(null, '', q);
