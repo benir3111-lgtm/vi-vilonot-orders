@@ -243,7 +243,7 @@
     finally { a.disabled = false; }
   });
   // לשימוש בקובץ ה-PDF
-  window.ViOrder = { sizeLines, fmtDay, fmtTime, hebDate, leftOf, custOf, isRacheli, money: m$ };
+  window.ViOrder = { supplierDebt, monthStats, confirmed, sizeLines, fmtDay, fmtTime, hebDate, leftOf, custOf, isRacheli, money: m$ };
   document.addEventListener('click', async e => {
     const b = e.target.closest('[data-vi-pdf]');
     if (!b || !window.ViQuote) return;
