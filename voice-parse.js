@@ -507,7 +507,7 @@
     const w = t.replace(/ [xX×*](?= )/g, ' על ').replace(/ ו?(?:סמ|סנטימטר|סנטימטרים|מטר|מטרים|סנטים)(?= )/g, ' ').trim().split(/ +/).filter(Boolean);
     // "260 גובה 320 רוחב": כשהמספר נאמר לפני המילה
     const fl = w.findIndex(label0), after = fl > 0 && /^\d/.test(w[fl - 1]) && !/^\d/.test(w[w.length - 1]) && !label0(w[fl - 2]);
-    const rows = [], lost = []; let cur = {}, want = '', bare = false, all = '';
+    const rows = [], lost = []; let cur = {}, want = '', all = '';
     const full = () => cur.h || cur.w;
     const next = () => { if (full() || cur.room) rows.push(cur); cur = {}; want = ''; };
     const label = x => (/^[ובה]{0,2}גובה$/.test(x || '') ? 'h' : /^[ובה]{0,2}רוחב$/.test(x || '') ? 'w' : '');
@@ -520,7 +520,7 @@
         if (Number.isInteger(n) && n < 10 && /^\d\d$/.test(w[i + 1] || '')) n = n * 100 + +w[++i]; else n = cm(n);
         let k = want;
         if (!k && label(w[i + 1]) && (after || !/^\d/.test(w[i + 2] || ''))) { k = label(w[++i]); if (cur[k]) next(); }
-        if (!k) { if (cur.h && cur.w) next(); k = cur.h ? 'w' : cur.w ? 'h' : 'h'; if (w[i + 1] === 'על' || w[i - 1] === 'על') bare = true; else if (!cur.h && !cur.w) bare = true; }
+        if (!k) { if (cur.h && cur.w) next(); k = cur.w ? 'h' : 'w'; } // בלי לומר מה מה: קודם רוחב ואז גובה, ככה בני אומר
         cur[k] = String(n); want = ''; continue;
       }
       if (/^ו?ב?חצי$/.test(x)) {
@@ -554,7 +554,6 @@
     if (all) rows.forEach(r => { r.half = all; });
     v.rows = rows.map(r => ({ room: (r.room || '').replace(/_/g, ' '), h: r.h || '', w: r.w || '', half: r.half || '' }));
     if (all && !rows.length) v.halfAll = all;
-    if (bare) warn.push('לא אמרת מה גובה ומה רוחב. רשמתי קודם גובה ואז רוחב. תבדוק');
     if (rows.some(r => [r.h, r.w].some(x => x && (+x < 30 || +x > 1000)))) warn.push('יש מידה חריגה. תבדוק את המספרים');
     if (lost.length) warn.push(`לא שיבצתי בדף: "${lost.join(' ').replace(/_/g, ' ')}"`);
     const empty = !v.rows.length && !v.halfAll && !['pleat', 'steif', 'p', 's', 'm', 'qty', 'date', 'fabricType', 'customer'].some(k => v[k]);
