@@ -34,6 +34,7 @@
   const railsOf = day => rows(RAILS).filter(r => r.date === day).map(r => ({ ...r, ...drafts[r.id] })).sort((a, b) => (a.order || 0) - (b.order || 0));
   const num = v => parseFloat(String(v || '').replace(',', '.')) || 0;
   const esc = h.esc;
+  const RED = window.ViRed || { name: x => [[x, false]], task: x => [[x, false]], html: (a, e) => a.map(x => e(x[0])).join(''), wa: a => a.map(x => x[0]).join('') };
   const rows = id => h.rows[id] || [];
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
   const custOf = o => rows('customers').find(c => c.id === o.customer) || {};
@@ -116,6 +117,7 @@
         .job__body b{font-size:18px}
         .job__body small{color:var(--muted);font-size:15px}
         .job__task{white-space:pre-wrap;margin-top:6px;padding:10px 12px;border-radius:12px;background:var(--surface-2,#F4F2EE);font-size:16px;line-height:1.5}
+        .lz .red{color:#D11A2A;font-weight:800}
         .job__done{flex:none;display:grid;justify-items:center;gap:2px;width:54px;padding:6px 0;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;font-size:12px;font-weight:700;color:var(--muted);cursor:pointer}
         .job__done .i{width:20px;height:20px}
         .job__done.on{background:var(--c-green,#16a34a);border-color:transparent;color:#fff}
@@ -155,8 +157,10 @@
         ${list.length || railsOf(day).length ? `<section class="card set lz-send">
           <h3>שליחת הלו״ז</h3>
           <div class="f"><label for="lz-ph">הטלפון של המתקין</label><input id="lz-ph" type="tel" inputmode="tel" data-lz-phone value="${esc(inst.phone || '')}" placeholder="05X-XXXXXXX"></div>
-          <button type="button" class="btn btn--primary" style="width:100%" data-lz-send="${esc(day)}">${h.icon('chat')}שליחה למתקין בוואטסאפ</button>
-          <button type="button" class="btn btn--ghost" style="width:100%;margin-top:10px" data-lz-group="${esc(day)}">${h.icon('users')}שליחה לקבוצת הוילונות</button>
+          ${window.ViRed ? `<button type="button" class="btn btn--primary" style="width:100%" data-lz-pic="${esc(day)}">${h.icon('chat')}שליחה כתמונה, עם האדום</button>
+          <p class="muted" style="margin:8px 0 14px;font-size:15px">נפתחת רשימה: בוחרים וואטסאפ, ואז את המתקין או את הקבוצה. בהודעת טקסט וואטסאפ לא מציג צבעים, אז שם יש עיגול אדום ליד מה שחשוב.</p>` : ''}
+          <button type="button" class="btn btn--ghost" style="width:100%" data-lz-send="${esc(day)}">${h.icon('chat')}הודעת טקסט למתקין</button>
+          <button type="button" class="btn btn--ghost" style="width:100%;margin-top:10px" data-lz-group="${esc(day)}">${h.icon('users')}הודעת טקסט לקבוצת הוילונות</button>
           ${groupLink() ? `<p class="muted" style="margin:8px 0 0;font-size:15px">לקבוצה: ההודעה מועתקת והקבוצה נפתחת. לחיצה ארוכה בשורת ההודעה, "הדבקה", ושולחים. <button type="button" data-lz-grpedit style="border:0;background:none;padding:6px;font:inherit;font-weight:700;color:var(--accent);text-decoration:underline;cursor:pointer">החלפת הקישור</button></p>` : ''}
           ${groupLink() && !grpEdit ? '' : `<div class="f" style="margin:12px 0 0"><label for="lz-grp">הקישור לקבוצה (מדביקים פעם אחת)</label><input id="lz-grp" type="url" dir="ltr" data-lz-grplink value="${esc(groupLink())}" placeholder="https://chat.whatsapp.com/..."></div>`}
         </section>` : ''}
@@ -194,11 +198,11 @@
     return `<section class="card set job ${j.done ? 'done' : ''}">
       <div class="job__head"><span class="job__n">${i + 1}</span>
         <div class="job__body">
-          <b>${esc(j.name || 'משימה')}${j.time ? ` <span class="ltr" style="color:var(--accent)">· ${esc(j.time)}</span>` : ''}</b>
+          <b>${j.name ? RED.html(RED.name(j.name), esc) : 'משימה'}${j.time ? ` <span class="ltr" style="color:var(--accent)">· ${esc(j.time)}</span>` : ''}</b>
           ${where(j) ? `<small>${esc(where(j))}</small>` : ''}
           ${[j.phone, j.phone2].filter(Boolean).length ? `<small class="ltr" style="text-align:right">${[j.phone, j.phone2].filter(Boolean).map(esc).join(' · ')}</small>` : ''}
           ${j.kind === 'order' && j.status ? `<span class="status" style="--c:var(--c-${colorOf(j.status)});justify-self:start">${esc(j.status)}</span>` : ''}
-          ${j.task ? `<div class="job__task">${esc(j.task)}</div>` : ''}
+          ${j.task ? `<div class="job__task">${RED.html(RED.task(j.task, j.kind === 'order'), esc)}</div>` : ''}
         </div>
         ${j.kind ? `<button type="button" class="job__done ${j.done ? 'on' : ''}" ${j.kind === 'order' ? `data-lz-odone="${esc(j.orderId)}"` : `data-lz-done="${esc(j.id)}"`} aria-label="${j.done ? 'בוצע. לחיצה מבטלת' : 'סימון שבוצע'}">${h.icon('check')}<span>${j.done ? 'בוצע' : 'בוצע?'}</span></button>` : ''}
       </div>
@@ -267,11 +271,11 @@
     const L = [`*לו״ז ל${dayLabel(d).replace(/^היום · |^מחר · /, '')}*`];
     list.forEach((j, i) => {
       L.push('');
-      L.push(`*${i + 1}. ${j.name || 'משימה'}*${j.time ? ` · ${j.time}` : ''}`);
+      L.push(`🔴 *${i + 1}. ${j.name || 'משימה'}*${j.time ? ` · ${j.time}` : ''}`);
       if (where(j)) L.push(where(j));
       if (j.phone) L.push(`טלפון: ${j.phone}`);
       if (j.phone2) L.push(`טלפון נוסף: ${j.phone2}`);
-      if (j.task) L.push(j.task);
+      if (j.task) L.push(RED.wa(RED.task(j.task, j.kind === 'order')));
       if (place(j)) L.push(`ניווט: https://waze.com/ul?q=${encodeURIComponent(place(j))}&navigate=yes`);
     });
     const rs = railsOf(day).filter(r => r.len || r.who);
@@ -282,6 +286,26 @@
     const link = installerLink(day);
     if (link) { L.push(''); L.push('*כשמסיימים משימה, מסמנים וי כאן:*'); L.push(link); }
     return L.join('\n');
+  }
+
+  // ---------- הלו"ז כתמונה: בוואטסאפ אין צבע לטקסט, ובתמונה האדום הוא אדום ----------
+  const canShare = () => { try { return Boolean(navigator.canShare && navigator.canShare({ files: [new File([''], 'a.png', { type: 'image/png' })] })); } catch (_) { return false; } };
+  async function sendPicture(day) {
+    const title = `לו״ז ל${dayLabel(parseYmd(day)).replace(/^היום · |^מחר · /, '')}`, link = installerLink(day);
+    const cv = ViRed.picture({
+      title,
+      jobs: jobsOf(day).filter(j => !j.done).map(j => ({ name: j.name || 'משימה', time: j.time, where: where(j), phones: [j.phone, j.phone2].filter(Boolean), task: j.task, order: j.kind === 'order' })),
+      rails: railsOf(day).filter(r => r.len || r.who).map(r => `• ${[r.who, r.len ? `${r.len} מטר` : 'חסר אורך'].filter(Boolean).join(' · ')}`)
+    });
+    const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+    const file = new File([blob], `luz-${day}.png`, { type: 'image/png' });
+    if (canShare()) {
+      try { await navigator.share({ files: [file], text: link ? `*${title}*\nניווט, חיוג וסימון וי:\n${link}` : `*${title}*` }); return; }
+      catch (err) { if (err && err.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    h.toast('התמונה ירדה למכשיר. מצרפים אותה בוואטסאפ');
   }
 
   // לפקודות בדיבור: מה יישלח למתקין ביום הזה, ולאיזה מספר
@@ -396,6 +420,8 @@
     if (t.closest('[data-lz-grpedit]')) { grpEdit = true; h.render(); setTimeout(() => document.getElementById('lz-grp')?.focus(), 0); return; }
     const grp = t.closest('[data-lz-group]');
     if (grp) { flushRails(grp.dataset.lzGroup); if (ViInstall.copyForGroup(grp.dataset.lzGroup)) h.toast('ההודעה הועתקה. בקבוצה: הדבקה ושליחה'); window.open(ViInstall.groupUrl(grp.dataset.lzGroup), '_blank', 'noopener'); return; }
+    const pic = t.closest('[data-lz-pic]');
+    if (pic) { flushRails(pic.dataset.lzPic); pic.disabled = true; try { await sendPicture(pic.dataset.lzPic); } catch (_) { h.toast('התמונה לא נוצרה. אפשר לשלוח כהודעת טקסט'); } pic.disabled = false; return; }
     const send = t.closest('[data-lz-send]');
     if (send) {
       const ph = document.querySelector('[data-lz-phone]');
