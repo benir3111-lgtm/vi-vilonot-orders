@@ -46,6 +46,18 @@
   const waNum = p => { let n = String(p || '').replace(/\D/g, ''); if (n.startsWith('0')) n = '972' + n.slice(1); return n; };
   const telHref = p => 'tel:' + String(p || '').replace(/[^\d+]/g, '');
   const installer = () => rows(SET)[0] || {};
+  // הקישור לקבוצה נשמר בענן בלבד. לא כותבים אותו בקוד: מי שמחזיק בו יכול להצטרף לקבוצה
+  const cleanGroup = v => (/chat\.whatsapp\.com\/(?:invite\/)?([A-Za-z0-9]{10,})/.exec(String(v || '')) || [])[1] || '';
+  const groupLink = () => { const c = cleanGroup(installer().group); return c ? 'https://chat.whatsapp.com/' + c : ''; };
+  let grpEdit = false;
+  // העתקה מיידית, לפני שוואטסאפ נפתח והאפליקציה עוברת לרקע
+  function copyNow(text) {
+    const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
+    document.body.append(ta); ta.focus({ preventScroll: true }); ta.select(); ta.setSelectionRange(0, text.length);
+    let ok = false; try { ok = document.execCommand('copy'); } catch (_) {} ta.remove();
+    if (!ok && navigator.clipboard) { navigator.clipboard.writeText(text).catch(() => {}); ok = true; }
+    return ok;
+  }
 
   function dayLabel(d, short) {
     const diff = Math.round((startOfDay(d) - startOfDay(new Date())) / 86400000);
@@ -141,9 +153,12 @@
         ${editing === 'new' ? formCard({}, day) : `<button type="button" class="btn btn--ghost" style="width:100%;margin-top:14px" data-lz-new>${h.icon('plus')}התקנות היום</button>`}
 
         ${list.length || railsOf(day).length ? `<section class="card set lz-send">
-          <h3>שליחה למתקין</h3>
+          <h3>שליחת הלו״ז</h3>
           <div class="f"><label for="lz-ph">הטלפון של המתקין</label><input id="lz-ph" type="tel" inputmode="tel" data-lz-phone value="${esc(inst.phone || '')}" placeholder="05X-XXXXXXX"></div>
-          <button type="button" class="btn btn--primary" style="width:100%" data-lz-send="${esc(day)}">${h.icon('chat')}שליחת הלו״ז בוואטסאפ</button>
+          <button type="button" class="btn btn--primary" style="width:100%" data-lz-send="${esc(day)}">${h.icon('chat')}שליחה למתקין בוואטסאפ</button>
+          <button type="button" class="btn btn--ghost" style="width:100%;margin-top:10px" data-lz-group="${esc(day)}">${h.icon('users')}שליחה לקבוצת הוילונות</button>
+          ${groupLink() ? `<p class="muted" style="margin:8px 0 0;font-size:15px">לקבוצה: ההודעה מועתקת והקבוצה נפתחת. לחיצה ארוכה בשורת ההודעה, "הדבקה", ושולחים. <button type="button" data-lz-grpedit style="border:0;background:none;padding:6px;font:inherit;font-weight:700;color:var(--accent);text-decoration:underline;cursor:pointer">החלפת הקישור</button></p>` : ''}
+          ${groupLink() && !grpEdit ? '' : `<div class="f" style="margin:12px 0 0"><label for="lz-grp">הקישור לקבוצה (מדביקים פעם אחת)</label><input id="lz-grp" type="url" dir="ltr" data-lz-grplink value="${esc(groupLink())}" placeholder="https://chat.whatsapp.com/..."></div>`}
         </section>` : ''}
 
         ${later.length ? `<section class="section" style="margin-inline:-16px"><div class="section__head"><h2>בהמשך</h2></div><div class="list">${later.map(x => `<a class="item" href="#/x/install?d=${ymd(x.d)}"><span class="item__main"><b>${esc(dayLabel(x.d))}</b><small>${esc(hebDate(x.d))}</small></span><span class="item__end"><small>${x.n} משימות</small></span></a>`).join('')}</div></section>` : ''}
@@ -273,6 +288,10 @@
   window.ViInstall = {
     has: day => jobsOf(day).some(j => !j.done) || railsOf(day).some(r => r.len || r.who),
     message, phone: () => installer().phone || '',
+    // וואטסאפ לא מאפשר לפתוח קבוצה מסוימת עם טקסט, אז נפתחת רשימת הצ'אטים עם ההודעה המוכנה
+    groupLink, groupUrl: day => groupLink() || `https://wa.me/?text=${encodeURIComponent(message(day))}`,
+    // לפני פתיחת הקבוצה מעתיקים את ההודעה, כי קישור לקבוצה לא יכול לשאת טקסט
+    copyForGroup: day => Boolean(groupLink()) && copyNow(message(day)),
     url: day => `https://wa.me/${waNum(installer().phone)}?text=${encodeURIComponent(message(day))}`
   };
 
@@ -284,6 +303,13 @@
     const rin = e.target.closest('[data-rail] [data-r]');
     if (rin) {
       setRail(rin.closest('[data-rail]').dataset.rail, { [rin.dataset.r]: rin.value.trim() });
+      return;
+    }
+    const gl = e.target.closest('[data-lz-grplink]');
+    if (gl) {
+      const c = cleanGroup(gl.value);
+      if (gl.value.trim() && !c) { h.toast('זה לא קישור לקבוצה. הוא מתחיל ב-chat.whatsapp.com'); return; }
+      try { await h.save(SET, { ...(installer().id ? installer() : { id: uuid() }), group: c ? 'https://chat.whatsapp.com/' + c : '' }); grpEdit = false; const y = window.scrollY; h.render(); window.scrollTo(0, y); h.toast(c ? 'הקישור לקבוצה נשמר' : 'הקישור הוסר'); } catch (_) { h.toast('הקישור לא נשמר. בדוק את הקליטה ונסה שוב'); }
       return;
     }
     const pick = e.target.closest('[data-lz-pick]');
@@ -367,6 +393,9 @@
       } catch (err) { h.toast(err.message || 'השמירה נכשלה'); sv.disabled = false; }
       return;
     }
+    if (t.closest('[data-lz-grpedit]')) { grpEdit = true; h.render(); setTimeout(() => document.getElementById('lz-grp')?.focus(), 0); return; }
+    const grp = t.closest('[data-lz-group]');
+    if (grp) { flushRails(grp.dataset.lzGroup); if (ViInstall.copyForGroup(grp.dataset.lzGroup)) h.toast('ההודעה הועתקה. בקבוצה: הדבקה ושליחה'); window.open(ViInstall.groupUrl(grp.dataset.lzGroup), '_blank', 'noopener'); return; }
     const send = t.closest('[data-lz-send]');
     if (send) {
       const ph = document.querySelector('[data-lz-phone]');

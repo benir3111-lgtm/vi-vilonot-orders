@@ -312,9 +312,9 @@
         const p = pads.find(x => num && String(x.num) === num) || (c.id && pads.find(x => { const o = (db.orders || []).find(y => y.id === x.orderId); return o && o.customer === c.id; })) || pads.find(x => { const f = findNames([{ name: x.customer || '' }], w)[0]; return f && f.score >= 0.75; });
         return [{ kind: 'open', v: { hash: p ? '#/x/fadi?id=' + p.id : '#/x/fadi' } }];
       }
-      if (/ [הלבוא]*(?:לוז|לו ז|מתקין|מתקינים|מסילות|התקנות)(?= )/.test(t)) {
+      if (/ [הלבוא]*(?:לוז|לו ז|מתקין|מתקינים|מסילות|התקנות|קבוצה|קבוצת)(?= )/.test(t)) {
         const [d] = takeDate(t, now, false, true);
-        return [{ kind: 'send', auto: !d, v: { date: d || ymd(now.getDay() === 6 ? plus(now, 1) : now) } }];
+        return [{ kind: 'send', auto: !d, v: { date: d || ymd(now.getDay() === 6 ? plus(now, 1) : now), group: / [הל]?קבוצ[הת](?= )/.test(t) ? 'קבוצה' : '' } }];
       }
       return null;
     }

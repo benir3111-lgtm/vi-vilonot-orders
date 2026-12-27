@@ -268,13 +268,13 @@
   fab.type = 'button'; fab.className = 'vx-btn'; fab.innerHTML = MIC; fab.setAttribute('aria-label', 'פקודה בדיבור');
   document.body.append(fab);
 
-  let box = null, text = '', base = '', acts = [], missed = [], live = false, rec = null, state = '', busy = false, bad = {}, goTo = '', edited = false, userStop = false, saved = '';
-  const EX = ['יהל שילם 500 במזומן', 'תוסיף מסילה ליהל 3.55', 'קניתי מאלי בד קרפ ליהל ב-762', 'שילמתי לפאדי 2,000 בהעברה', 'לקוח חדש רותי כהן, טלפון, עיר ומחיר', 'התקנה ליהל מחר בשעה 10', 'דף לפאדי ליהל, סלון גובה 260 רוחב 320, קפל אמריקאי, שטייף 15', 'תשלח למתקין את הלו״ז של מחר', 'תמחק את המסילה של יהל', 'כמה יהל חייב?'];
+  let box = null, text = '', base = '', acts = [], missed = [], live = false, rec = null, state = '', busy = false, bad = {}, goTo = '', edited = false, userStop = false, saved = '', sent = new Set();
+  const EX = ['יהל שילם 500 במזומן', 'תוסיף מסילה ליהל 3.55', 'קניתי מאלי בד קרפ ליהל ב-762', 'שילמתי לפאדי 2,000 בהעברה', 'לקוח חדש רותי כהן, טלפון, עיר ומחיר', 'התקנה ליהל מחר בשעה 10', 'דף לפאדי ליהל, סלון גובה 260 רוחב 320, קפל אמריקאי, שטייף 15', 'תשלח את הלו״ז של מחר לקבוצה', 'תמחק את המסילה של יהל', 'כמה יהל חייב?'];
   const EXPAD = ['סלון גובה 260 רוחב 320 חצי כן', 'חדר שינה גובה 250 רוחב 180', 'עוד חלון אותו דבר', 'קפל אמריקאי, שטייף 15', 'פי 2.5, סיכה 8, מכפלת 10', 'כמות בד 12 מטר, פשתן'];
   const db = () => ({ customers: rows('customers'), orders: rows('orders'), suppliers: rows('suppliers'), rails: rows('rail_prep'), jobs: rows('install_jobs'), pads: rows('fadi_pad'), pad: window.ViPad && ViPad.current(), purchases: rows('purchases'), supplierPayments: rows('supplierPayments') });
 
   function understand() {
-    bad = {}; saved = '';
+    bad = {}; saved = ''; sent.clear();
     if (!text.trim()) { acts = []; missed = []; return; }
     const r = P.parse(text, db()); acts = r.actions.map(a => (a.kind === 'pad' ? padFill(a) : a)); edited = false; missed = r.missed;
   }
@@ -298,11 +298,11 @@
       ${noVoice() ? '<p class="vx-hint">בטלפון הזה אין קול בעברית, אז אין הקראה</p>' : `<div class="vx-say"><button type="button" class="btn btn--ghost btn--sm" data-vx-read>להקריא שוב</button><button type="button" class="btn btn--ghost btn--sm" data-vx-mute aria-pressed="${speakOn}">${speakOn ? 'הקראה לבד: פועלת' : 'הקראה לבד: כבויה'}</button></div>`}</section>`; }
     if (a.kind === 'send') {
       const d = a.v.date, wait = acts.some(x => KINDS[x.kind]), ok = d && window.ViInstall && ViInstall.has(d);
-      return `<section class="vx-card"><header>${h.icon('chat')}הלו״ז למתקין<button type="button" data-vx-rm="${i}" aria-label="להוריד את הפעולה הזאת">×</button></header>
+      return `<section class="vx-card"><header>${h.icon('chat')}שליחת הלו״ז<button type="button" data-vx-rm="${i}" aria-label="להוריד את הפעולה הזאת">×</button></header>
         ${fieldHtml(a, i, ['date', 'לאיזה יום', 'date'])}
         ${wait ? '<p class="vx-hint">קודם מאשרים ושומרים את מה שלמעלה, ואז תיפתח כאן השליחה עם הכל בפנים</p>'
           : !ok ? '<p class="vx-warn">אין כלום בלו״ז של היום הזה</p>'
-          : `<div class="vx-msg">${esc(ViInstall.message(d).replace(/\*/g, ''))}</div>${ViInstall.phone() ? '' : '<p class="vx-hint">הטלפון של המתקין עוד לא רשום, אז בוחרים אותו בוואטסאפ</p>'}<a class="btn btn--primary" target="_blank" rel="noopener" data-vx-wa href="${esc(ViInstall.url(d))}">${h.icon('chat')}פתיחה בוואטסאפ</a>`}</section>`;
+          : `<div class="vx-msg">${esc(ViInstall.message(d).replace(/\*/g, ''))}</div>${ViInstall.phone() ? '' : '<p class="vx-hint">הטלפון של המתקין עוד לא רשום, אז בוחרים אותו בוואטסאפ</p>'}${(a.v.group ? ['g', 'i'] : ['i', 'g']).map((k, n) => `<a class="btn ${n ? 'btn--ghost' : 'btn--primary'}" target="_blank" rel="noopener" data-vx-wa="${k}" href="${esc(k === 'g' ? ViInstall.groupUrl(d) : ViInstall.url(d))}">${h.icon(k === 'g' ? 'users' : 'chat')}${sent.has(k) ? 'שוב ' : ''}${k === 'g' ? 'לקבוצת הוילונות' : 'למתקין'}</a>`).join('')}<p class="vx-hint">${ViInstall.groupLink() ? 'לקבוצה: ההודעה מועתקת והקבוצה נפתחת. מדביקים ושולחים' : 'לקבוצה: בוחרים אותה מהרשימה שנפתחת בוואטסאפ'}</p>`}</section>`;
     }
     const K = KINDS[a.kind], hint = K.hint && K.hint(a.v);
     return `<section class="vx-card ${K.red ? 'red' : ''}"><header>${h.icon(K.icon)}${esc(K.title(a.v))}<button type="button" data-vx-rm="${i}" aria-label="להוריד את הפעולה הזאת">×</button></header>
@@ -314,7 +314,7 @@
     const doing = acts.filter(a => KINDS[a.kind]);
     const y = box.firstElementChild ? box.firstElementChild.scrollTop : 0;
     box.innerHTML = `<div class="vx-box" role="dialog" aria-modal="true" aria-label="פקודה בדיבור">
-      <div class="vx-head"><h2>${acts.length && !live ? (doing.length ? 'זה מה שהבנתי' : acts.some(a => a.kind === 'send') ? 'שליחה למתקין' : 'התשובה') : 'מה לרשום?'}</h2><button type="button" class="vx-x" data-vx-close aria-label="סגירה">×</button></div>
+      <div class="vx-head"><h2>${acts.length && !live ? (doing.length ? 'זה מה שהבנתי' : acts.some(a => a.kind === 'send') ? 'שליחת הלו״ז' : 'התשובה') : 'מה לרשום?'}</h2><button type="button" class="vx-x" data-vx-close aria-label="סגירה">×</button></div>
       ${acts.length && !live ? '' : `<button type="button" class="vx-mic ${live ? 'live' : ''}" data-vx-mic aria-label="${live ? 'סיימתי לדבר' : 'להתחיל לדבר'}">${MIC}</button><p class="vx-state" role="status">${esc(live ? 'מקשיב... לחיצה כשסיימת' : state || 'לחיצה ומדברים')}</p>`}
       ${saved ? `<p class="vx-ok" role="status">${esc(saved)}</p>` : ''}
       <textarea data-vx-text aria-label="מה ששמעתי" placeholder="כאן יופיע מה שאמרת. אפשר גם לתקן או לכתוב" ${live ? 'readonly' : ''}>${esc(text)}</textarea>
@@ -399,7 +399,7 @@
     const rm = t.closest('[data-vx-rm]'); if (rm && !busy) { acts.splice(+rm.dataset.vxRm, 1); bad = {}; if (!acts.length) { text = ''; state = ''; missed = []; } draw(); return; }
     if (t.closest('[data-vx-read]')) { read(); return; }
     if (t.closest('[data-vx-mute]')) { speakOn = !speakOn; try { localStorage.setItem(SPEAK, speakOn ? '1' : '0'); } catch (_) {} if (!speakOn) hush(); draw(); return; }
-    if (t.closest('[data-vx-wa]')) { setTimeout(close, 300); return; }
+    const wa = t.closest('[data-vx-wa]'); if (wa) { const a = acts.find(x => x.kind === 'send'); if (wa.dataset.vxWa === 'g' && a) ViInstall.copyForGroup(a.v.date); setTimeout(() => { sent.add(wa.dataset.vxWa); draw(); }, 300); return; }
     const rw = t.closest('[data-vx-rmwin]'); if (rw && !busy) { acts[+rw.dataset.vxRmwin].v.rows.splice(+rw.dataset.n, 1); edited = true; bad = {}; draw(); return; }
     if (t.closest('[data-vx-ok]')) saveAll();
   });
