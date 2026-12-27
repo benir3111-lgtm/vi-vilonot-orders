@@ -118,6 +118,7 @@
         .job__body small{color:var(--muted);font-size:15px}
         .job__task{white-space:pre-wrap;margin-top:6px;padding:10px 12px;border-radius:12px;background:var(--surface-2,#F4F2EE);font-size:16px;line-height:1.5}
         .lz .red{color:#D11A2A;font-weight:800}
+        .lz .green{color:#12803C;font-weight:800}
         .job__done{flex:none;display:grid;justify-items:center;gap:2px;width:54px;padding:6px 0;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;font-size:12px;font-weight:700;color:var(--muted);cursor:pointer}
         .job__done .i{width:20px;height:20px}
         .job__done.on{background:var(--c-green,#16a34a);border-color:transparent;color:#fff}
@@ -157,8 +158,8 @@
         ${list.length || railsOf(day).length ? `<section class="card set lz-send">
           <h3>שליחת הלו״ז</h3>
           <div class="f"><label for="lz-ph">הטלפון של המתקין</label><input id="lz-ph" type="tel" inputmode="tel" data-lz-phone value="${esc(inst.phone || '')}" placeholder="05X-XXXXXXX"></div>
-          ${window.ViRed ? `<button type="button" class="btn btn--primary" style="width:100%" data-lz-pic="${esc(day)}">${h.icon('chat')}שליחה כתמונה, עם האדום</button>
-          <p class="muted" style="margin:8px 0 14px;font-size:15px">נפתחת רשימה: בוחרים וואטסאפ, ואז את המתקין או את הקבוצה. בהודעת טקסט וואטסאפ לא מציג צבעים, אז שם יש עיגול אדום ליד מה שחשוב.</p>` : ''}
+          ${window.ViRed ? `<button type="button" class="btn btn--primary" style="width:100%" data-lz-pic="${esc(day)}">${h.icon('chat')}שליחה כתמונה, עם הצבעים</button>
+          <p class="muted" style="margin:8px 0 14px;font-size:15px">נפתחת רשימה: בוחרים וואטסאפ, ואז את המתקין או את הקבוצה. בהודעת טקסט וואטסאפ לא מציג צבעים, אז שם יש עיגול אדום או ירוק ליד המילים.</p>` : ''}
           <button type="button" class="btn btn--ghost" style="width:100%" data-lz-send="${esc(day)}">${h.icon('chat')}הודעת טקסט למתקין</button>
           <button type="button" class="btn btn--ghost" style="width:100%;margin-top:10px" data-lz-group="${esc(day)}">${h.icon('users')}הודעת טקסט לקבוצת הוילונות</button>
           ${groupLink() ? `<p class="muted" style="margin:8px 0 0;font-size:15px">לקבוצה: ההודעה מועתקת והקבוצה נפתחת. לחיצה ארוכה בשורת ההודעה, "הדבקה", ושולחים. <button type="button" data-lz-grpedit style="border:0;background:none;padding:6px;font:inherit;font-weight:700;color:var(--accent);text-decoration:underline;cursor:pointer">החלפת הקישור</button></p>` : ''}

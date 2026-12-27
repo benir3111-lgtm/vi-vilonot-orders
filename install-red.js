@@ -34,7 +34,15 @@
     if (/^ו?ל[א-ת]{3,}/.test(t) && !PLACE.test(t)) return true; // פעולה אחרת: "לגהץ", "להביא"
     return !order && !/\d/.test(t) && !GOODS.test(t);
   }
-  // מחזיר חלקים [טקסט, אדום?]. חיבור כל החלקים נותן בדיוק את הטקסט המקורי
+  // בהתקנה רגילה המילה "התקנה" ירוקה
+  const WORD = /(^|[\s"׳'(])(ו?(?:ב|ה|ל)?(?:התקנות|התקנ[הת]|התקין|תתקין))(?=$|[^א-ת])/g;
+  function green(text) {
+    const out = []; let at = 0, m; WORD.lastIndex = 0;
+    while ((m = WORD.exec(text))) { const i = m.index + m[1].length; if (i > at) out.push([text.slice(at, i), false]); out.push([m[2], 'green']); at = i + m[2].length; }
+    if (at < text.length) out.push([text.slice(at), false]);
+    return out;
+  }
+  // מחזיר חלקים [טקסט, true לאדום / 'green' לירוק / false]. חיבור כל החלקים נותן בדיוק את הטקסט המקורי
   function task(s, order) {
     const out = [];
     String(s || '').split(/(\n|[,;]\s*|\.\s+|\s+\+\s+|\s+וגם\s+|\s+(?=ול[א-ת]{3,}))/).forEach((p, i) => {
@@ -44,15 +52,15 @@
     });
     // שני חלקים אדומים שרק רווח או "וגם" ביניהם הם סימון אחד
     for (let i = out.length - 2; i > 0; i--) if (!out[i][1] && out[i - 1][1] && out[i + 1][1] && !out[i][0].includes('\n')) out.splice(i - 1, 3, [out[i - 1][0] + out[i][0] + out[i + 1][0], true]);
-    return out;
+    return out.reduce((a, x) => a.concat(x[1] ? [x] : green(x[0])), []);
   }
-  const html = (parts, esc) => parts.map(p => p[1] ? `<span class="red">${esc(p[0])}</span>` : esc(p[0])).join('');
-  // בהודעת וואטסאפ אין צבע לטקסט, אז חלק אדום מקבל עיגול אדום ואותיות מודגשות
-  const wa = parts => parts.map(p => !p[1] ? p[0] : p[0].split('\n').map(x => { const t = x.trim(); return t ? x.replace(t, () => `🔴 *${t}*`) : x; }).join('\n')).join('');
+  const html = (parts, esc) => parts.map(p => p[1] ? `<span class="${p[1] === 'green' ? 'green' : 'red'}">${esc(p[0])}</span>` : esc(p[0])).join('');
+  // בהודעת וואטסאפ אין צבע לטקסט, אז חלק צבוע מקבל עיגול בצבע שלו ואותיות מודגשות
+  const wa = parts => parts.map(p => !p[1] ? p[0] : p[0].split('\n').map(x => { const t = x.trim(); return t ? x.replace(t, () => `${p[1] === 'green' ? '🟢' : '🔴'} *${t}*`) : x; }).join('\n')).join('');
 
   // ---------- הלו"ז כתמונה, עם אדום אמיתי ----------
   function picture(o) { // {title, jobs:[{name,time,where,phones,task,order}], rails:[..]}
-    const W = 1080, P = 48, RED = '#D11A2A', INK = '#1A1A1F', MUTED = '#6B6B73', F = 'Heebo, Rubik, Arial, sans-serif';
+    const W = 1080, P = 48, RED = '#D11A2A', GREEN = '#12803C', INK = '#1A1A1F', MUTED = '#6B6B73', F = 'Heebo, Rubik, Arial, sans-serif';
     const cv = document.createElement('canvas'), c = cv.getContext('2d');
     // שורות של מילים צבועות, מימין לשמאל, עם ירידת שורה
     const flow = (parts, size, weight, x, y, w, color, paint) => {
@@ -64,7 +72,7 @@
         if (/^\s+$/.test(t)) { cx -= sp; return; }
         const tw = c.measureText(t).width;
         if (cx - tw < x - w && cx < x) { cx = x; ly += lh; }
-        if (paint) { c.fillStyle = p[1] ? RED : color; c.fillText(t, cx, ly); }
+        if (paint) { c.fillStyle = p[1] === 'green' ? GREEN : p[1] ? RED : color; c.fillText(t, cx, ly); }
         cx -= tw;
       }));
       return ly + lh - size;
