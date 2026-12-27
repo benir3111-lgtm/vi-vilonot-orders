@@ -304,9 +304,24 @@
       return [{ kind: 'note', v: { order: o.order ? o.order.id : '', note: w.slice(from).join(' ').replace(/^ש(?=[א-ת]{3})/, '').replace(/_/g, ' ') }, warn: o.warn }];
     }
 
+    // שליחה: הלו״ז למתקין, או דף קיים לפאדי
+    if (SEND.test(t)) {
+      if (/ [הלב]*(?:דף|פאדי|מתפרה)(?= )/.test(t)) {
+        const w = words(), pads = (db.pads || []).slice().sort((a, b) => (+b.num || 0) - (+a.num || 0));
+        const c = cust(), num = (/ (\d{4})(?= )/.exec(t) || [])[1];
+        const p = pads.find(x => num && String(x.num) === num) || (c.id && pads.find(x => { const o = (db.orders || []).find(y => y.id === x.orderId); return o && o.customer === c.id; })) || pads.find(x => { const f = findNames([{ name: x.customer || '' }], w)[0]; return f && f.score >= 0.75; });
+        return [{ kind: 'open', v: { hash: p ? '#/x/fadi?id=' + p.id : '#/x/fadi' } }];
+      }
+      if (/ [הלבוא]*(?:לוז|לו ז|מתקין|מתקינים|מסילות|התקנות)(?= )/.test(t)) {
+        const [d] = takeDate(t, now, false, true);
+        return [{ kind: 'send', auto: !d, v: { date: d || ymd(now.getDay() === 6 ? plus(now, 1) : now) } }];
+      }
+      return null;
+    }
+
     // מחיקה וביטול
     if (kind0('del')) {
-      const what = kind0('rail') ? 'rail' : kind0('install') ? 'install' : kind0('buy') ? 'purchase' : / ה?(?:הזמנה|ההזמנה)(?= )/.test(t) ? 'order' : kind0('theyPaid') || / מה?(?:תשלום|חוב)/.test(t) ? 'pay' : '';
+      const what = / ה?(?:דף|דפים)(?= )/.test(t) ? 'page' : kind0('rail') ? 'rail' : kind0('install') ? 'install' : kind0('buy') ? 'purchase' : / ה?(?:הזמנה|ההזמנה)(?= )/.test(t) ? 'order' : kind0('theyPaid') || / מה?(?:תשלום|חוב)/.test(t) ? 'pay' : '';
       const s = sup()[0], w = words();
       if (what === 'pay' && !s) {
         const o = pickOrder(x => +x.paid > 0), a = amountOf(t);
@@ -326,6 +341,7 @@
       }
       if (what === 'purchase') cand = cand.concat((db.purchases || []).map(p => { const o = (db.orders || []).find(x => x.id === p.order); return { key: 'purchases:' + p.id, s: (s && s.row.id === p.supplier ? 0.5 : 0) + (o && o.customer === c.id ? 0.5 : 0) + (amt && +p.amount === amt ? 0.5 : 0) }; }));
       if (what === 'pay' && s) cand = cand.concat((db.supplierPayments || []).filter(p => p.supplier === s.row.id).map(p => ({ key: 'supplierPayments:' + p.id, s: 0.5 + (amt && +p.amount === amt ? 0.5 : 0) })));
+      if (what === 'page') cand = (db.pads || []).slice().sort((a, b) => (+b.num || 0) - (+a.num || 0)).map(p => ({ key: 'fadi_pad:' + p.id, s: Math.max(nameHit(p.customer), lens.includes(+p.num) ? 1 : 0) }));
       if (what === 'order') cand = cand.concat((db.orders || []).filter(o => o.customer === c.id).map(o => ({ key: 'orders:' + o.id, s: 0.9 })));
       cand = cand.filter(x => x.s >= 0.5).sort((a, b) => b.s - a.s).slice(0, 12);
       return [{ kind: 'remove', v: { target: cand.length ? cand[0].key : '' }, options: cand.map(x => x.key), warn: !cand.length ? 'לא מצאתי מה למחוק. תגיד מה, ושל מי. למשל: תמחק את המסילה של יהל' : cand.length > 1 && cand[1].s === cand[0].s ? 'יש כמה כאלה. תבחר את הנכון' : '' }];
@@ -438,16 +454,138 @@
     return null;
   }
 
+  // ---------- דף לפאדי ----------
+  const PADKEY = / [ובהל]{0,2}(?:גובה|רוחב|קפל|שטייף|שטיף|סטייף|סטיף|שטאיף|סיכה|סיכות|סיקה|מכפלת|מחפלת|פי|חצי|חלון|אמריקאי|אמריקאית|בננה|שטוח|שטוחה|כיווץ|קיווץ|פרוס|פרוסה|כמות|סוג)(?= )/;
+  const OTHER = / ו?(?:שילם|שילמה|שילמו|שילמתי|קיבלתי|העברתי|קניתי|ה?מסילה|ה?מסילות|תמחק|תבטל|ה?התקנה|לקוח חדש|לקוחה חדשה|הזמנה חדשה|כמה|תפתח את|הערה|תשלח|תשלחי|שלח)(?= )/;
+  const SEND = / ו?(?:תשלח|תשלחי|שלח|לשלוח|שליחה)(?= |$)/;
+  const PRICE = / (?:עולה|עלה|מחיר|המחיר|₪)(?= )/;
+  const padStart = (seg, rest) => / (?:ה?דף|הזמנת עבודה)(?= )/.test(seg) && !PRICE.test(seg) && !RE.del.test(seg) && !RE.ask.test(seg) && !SEND.test(seg)
+    && (/ (?:דף|הזמנת עבודה)(?: עבודה)?(?: חדש)? (?:לפאדי|לפדי|למתפרה|חדש)(?= )/.test(seg) || PADKEY.test(seg) || seg.trim().split(' ').some(roomOf) || / גובה | רוחב /.test(rest));
+  const ROOM1 = ['סלון', 'מטבח', 'מרפסת', 'משרד', 'כניסה', 'ממד', 'הורים', 'ילדים', 'שינה', 'בנות', 'בנים', 'אמבטיה', 'מקלחת', 'סוכה', 'לימוד', 'אורחים', 'מסדרון', 'יחידה', 'גלריה', 'ויטרינה'];
+  const roomOf = w => ROOM1.find(r => w === r || (/^[בהלו]/.test(w) && w.slice(1) === r) || (/^[ול][בהל]/.test(w) && w.slice(2) === r));
+  const PLEAT = [['אמריקאי', / (?:ה?קפל )?[בו]?ה?אמריקאית?(?= )/], ['בננה', / (?:ה?קפל )?[בו]?ה?בננ(?:ה|ות)(?= )/], ['שטוח', / (?:ה?קפל )?[בו]?ה?שטוחה?(?= )/], ['כיווץ', / (?:ה?קפל )?[בו]?ה?[כק]יוו?ץ(?= )/], ['פרוס', / (?:ה?קפל )?[בו]?ה?פרוסה?(?= )/]];
+  // cont: ממשיכים דף שכבר פתוח על המסך
+  function parsePad(raw, db, now, cont) {
+    let t = ' ' + toDigits(' ' + raw.trim() + ' ') + ' ';
+    const v = { order: '', customer: '', date: '', pleat: '', steif: '', p: '', s: '', m: '', qty: '', fabricType: '', rows: [] }, warn = [];
+    const cut = (re, k, fn) => { const m = re.exec(t); if (m) { v[k] = fn ? fn(m) : m[1]; t = t.replace(m[0], ' | '); } };
+    // שם הלקוח: מה שנאמר לפני המידות והקפל
+    if (!cont || / (?:שם הלקוח|הלקוח|ללקוח|לקוח)(?= )/.test(t)) {
+      const from = cont ? / (?:שם הלקוח|הלקוח|ללקוח|לקוח)(?= )/.exec(t).index : 0;
+      const w = t.slice(from).trim().split(' ');
+      let end = w.findIndex((x, i) => i && (/^\d|\|/.test(x) || PADKEY.test(` ${x} `) || roomOf(x) || /^(?:היום|מחר|אתמול|בתאריך|תאריך|מידות|ה?בד|חדר|פינת)$/.test(x) || FABRICS.includes(x.replace(/^[בהו]/, ''))));
+      if (end < 0) end = w.length;
+      const FILL = /^(?:ה?דף|חדש|לפאדי|לפדי|פאדי|למתפרה|הזמנת|עבודה|תוסיף|תוסיפי|תמלא|תמלאי|תפתח|תעשה|תכין|תרשום|תרשמי|תכניס|לי|של|עבור|בשביל|ללקוח|הלקוח|לקוח|ללקוחה|שם|בשם|זה|הוא|עם|את|ו)$/;
+      const head = w.slice(0, end), names = head.filter(x => !FILL.test(x));
+      const f = findNames(db.customers || [], names), top = f[0];
+      if (top) {
+        v.customer = String(top.row.name).trim();
+        const os = (db.orders || []).filter(o => o.customer === top.row.id && o.status !== 'לא רלוונטי').sort((a, b) => (a.status === 'שולם') - (b.status === 'שולם') || String(b.orderDate || '').localeCompare(String(a.orderDate || '')));
+        if (os[0]) { v.order = os[0].id; if (FABRICS.includes(os[0].fabric)) v.fabricType = os[0].fabric; }
+        if (f.length > 1 && top.score - f[1].score < 0.03) warn.push('יש כמה לקוחות עם שם דומה. תבדוק שזה הנכון');
+        else if (!top.sure) warn.push('לא בטוח ששמעתי את השם נכון. תבדוק');
+      } else v.customer = names.join(' ').replace(/^ל(?=[א-ת]{2})/, '').replace(/_/g, ' ');
+      t = t.slice(0, from) + ' ' + w.slice(end).join(' ') + ' ';
+    }
+    for (const [name, re] of PLEAT) if (re.test(t)) { v.pleat = name; t = t.replace(re, ' | '); break; }
+    cut(/ [ובהע]{0,2}[שס]טא?יי?פ?ף (?:של |הוא )?(\d+)(?= )/, 'steif');
+    if (v.steif && !['20', '15', '12', '10'].includes(v.steif)) { warn.push(`שמעתי שטייף ${v.steif}, ואין כזה. יש 10, 12, 15 או 20`); v.steif = ''; }
+    cut(/ ו?ב?פיי? (\d+(?:\.\d+)?)(?= )/, 'p');
+    cut(/ ו?ה?סי[כק](?:ה|ות) (?:של )?(\d+(?:\.\d+)?)(?= )/, 's');
+    cut(/ ו?ה?מ[כח]פו?לת (?:של )?(\d+(?:\.\d+)?)(?= )/, 'm');
+    cut(/ ו?ה?כמות(?: ה?בד| של בד)?(?: היא| של)? (\d+(?:\.\d+)?)(?: מטרי?ם?)?(?= )/, 'qty', m => m[1] + ' מטר');
+    cut(/ (\d+(?:\.\d+)?) מטרי?ם? (?:של )?(?=(?:בד|קרפ|פשתן|רומאי|זברה|גלילה|וניציאני) )/, 'qty', m => m[1] + ' מטר');
+    const fb = fabricOf(t);
+    if (fb) { v.fabricType = fb; t = t.replace(new RegExp(` (?:ו?סוג )?(?:ה?בד )?(?:הוא )?[בהו]?${fb}(?= )`), ' | '); }
+    else cut(/ ו?(?:סוג ה?בד|ה?בד)(?: הוא)? ((?!לא |כן |חצי )[א-ת]{2,})(?= )/, 'fabricType');
+    let date; [date, t] = takeDate(t, now, false, false); v.date = date;
+
+    // המידות: עוברים מילה מילה, וכל חדר, "חלון" או מידה חוזרת פותחים חלון חדש
+    const label0 = x => /^[ובה]{0,2}(?:גובה|רוחב)$/.test(x || '');
+    t = t.replace(/ \d+ (?=חלונות )/, ' ');
+    const cm = x => (x < 10 ? Math.round(x * 100) : x);
+    const w = t.replace(/ [xX×*](?= )/g, ' על ').replace(/ ו?(?:סמ|סנטימטר|סנטימטרים|מטר|מטרים|סנטים)(?= )/g, ' ').trim().split(/ +/).filter(Boolean);
+    // "260 גובה 320 רוחב": כשהמספר נאמר לפני המילה
+    const fl = w.findIndex(label0), after = fl > 0 && /^\d/.test(w[fl - 1]) && !/^\d/.test(w[w.length - 1]) && !label0(w[fl - 2]);
+    const rows = [], lost = []; let cur = {}, want = '', bare = false, all = '';
+    const full = () => cur.h || cur.w;
+    const next = () => { if (full() || cur.room) rows.push(cur); cur = {}; want = ''; };
+    const label = x => (/^[ובה]{0,2}גובה$/.test(x || '') ? 'h' : /^[ובה]{0,2}רוחב$/.test(x || '') ? 'w' : '');
+    for (let i = 0; i < w.length; i++) {
+      const x = w[i], lb = label(x);
+      if (x === '|') { want = ''; continue; }
+      if (lb) { if (cur[lb]) next(); want = lb; continue; }
+      if (/^\d+(?:\.\d+)?$/.test(x)) {
+        let n = +x;
+        if (Number.isInteger(n) && n < 10 && /^\d\d$/.test(w[i + 1] || '')) n = n * 100 + +w[++i]; else n = cm(n);
+        let k = want;
+        if (!k && label(w[i + 1]) && (after || !/^\d/.test(w[i + 2] || ''))) { k = label(w[++i]); if (cur[k]) next(); }
+        if (!k) { if (cur.h && cur.w) next(); k = cur.h ? 'w' : cur.w ? 'h' : 'h'; if (w[i + 1] === 'על' || w[i - 1] === 'על') bare = true; else if (!cur.h && !cur.w) bare = true; }
+        cur[k] = String(n); want = ''; continue;
+      }
+      if (/^ו?ב?חצי$/.test(x)) {
+        const nx = w[i + 1], pv = w[i - 1] || '';
+        const val = nx === 'לא' || /^ו?(?:בלי|ללא|אין|לא)$/.test(pv) ? 'לא' : 'כן';
+        if (nx === 'לא' || nx === 'כן') i++;
+        if (/^(?:לכולם|בכולם|בכל|לכל)$/.test(w[i + 1] || '') || /^(?:כולם|הכל|לכולם|בכולם|החלונות)$/.test(pv)) all = val; else (full() || cur.room || !rows.length ? cur : rows[rows.length - 1]).half = val;
+        continue;
+      }
+      if (/^(?:כנל|זהה)$/.test(x) || (x === 'אותו' && w[i + 1] === 'דבר') || (x === 'אותה' && w[i + 1] === 'מידה')) {
+        if (/^אות/.test(x)) i++;
+        const last = full() ? null : rows[rows.length - 1]; if (last) { cur.h = last.h; cur.w = last.w; cur.half = cur.half || last.half; } continue;
+      }
+      let room = '';
+      if (/^[ובלה]{0,2}חדר$/.test(x)) { const nx = w[i + 1] || ''; if (nx && !/^\d|\|/.test(nx) && !label(nx) && !/^ו?חצי$/.test(nx)) { room = 'חדר ' + nx; i++; } else room = 'חדר'; }
+      else if (/^[ובלה]{0,2}פינת$/.test(x) && w[i + 1]) room = 'פינת ' + w[++i];
+      else if (roomOf(x)) { room = roomOf(x); }
+      if (room) { if (full() || cur.room) next(); cur.room = room; continue; }
+      if (/^ו?ה?חלון$/.test(x)) {
+        if (full()) next();
+        if (/^(?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שביעי|אחד|נוסף|אחרון)$/.test(w[i + 1] || '') || (/^[1-7]$/.test(w[i + 1] || '') && (label(w[i + 2]) || roomOf(w[i + 2] || '') || +w[i + 2] >= 30))) i++;
+        continue;
+      }
+      if (/^(?:ה?חלונות|כל)$/.test(x)) continue;
+      if (/^\|$|^ו?(?:על|של|עם|בלי|ללא|אין|לא|כן|את|הוא|היא|זה|יש|גם|אז|עוד|אחד|ל|ב|ו|מידות|המידות|קפל|הקפל|סוג|בד|הבד|לכולם|בכולם|כולם|בכל|לכל|הכל|תוסיף|תוסיפי|תשנה|תכתוב|תרשום|תמלא|לי|וילון|וילונות|הדף|דף|הזה|לדף|ה?פלוס|ס|מ|אמ+|אה+)$/.test(x)) continue;
+      lost.push(x);
+    }
+    if (full() || cur.room || (cur.half && !rows.length && cont)) rows.push(cur);
+    // "גובה 260, סלון רוחב 320, מטבח רוחב 180": הגובה שנאמר פעם אחת שייך לכולם
+    if (rows.length > 1 && !rows[0].room && rows[0].h && !rows[0].w && rows.slice(1).every(r => !r.h)) { const h0 = rows.shift().h; rows.forEach(r => { r.h = h0; }); }
+    if (all) rows.forEach(r => { r.half = all; });
+    v.rows = rows.map(r => ({ room: (r.room || '').replace(/_/g, ' '), h: r.h || '', w: r.w || '', half: r.half || '' }));
+    if (all && !rows.length) v.halfAll = all;
+    if (bare) warn.push('לא אמרת מה גובה ומה רוחב. רשמתי קודם גובה ואז רוחב. תבדוק');
+    if (rows.some(r => [r.h, r.w].some(x => x && (+x < 30 || +x > 1000)))) warn.push('יש מידה חריגה. תבדוק את המספרים');
+    if (lost.length) warn.push(`לא שיבצתי בדף: "${lost.join(' ').replace(/_/g, ' ')}"`);
+    const empty = !v.rows.length && !v.halfAll && !['pleat', 'steif', 'p', 's', 'm', 'qty', 'date', 'fabricType', 'customer'].some(k => v[k]);
+    if (empty && !cont) return { kind: 'open', v: { hash: '#/x/fadi?new=1' } };
+    return { kind: 'pad', cont: Boolean(cont), v, warn: warn.join('. ') };
+  }
+
   // המשך של אותו סוג פעולה: "מסילה ליהל 3.55, לשינפלד 3.22"
   const CARRY = { rail: 'מסילה', payment: 'שילם', purchase: 'קניתי', supplierPay: 'שילמתי', install: 'התקנה', status: '' };
   function parse(text, db, today) {
     const now = today ? new Date(today) : new Date(); now.setHours(0, 0, 0, 0);
-    const verbs = 'תוסיף|תוסיפי|תרשום|תרשמי|תכניס|תמחק|תוריד|תבטל|קניתי|שילמתי|קיבלתי|העברתי|נתתי|תפתח|תקבע|תעדכן|לקוח חדש|לקוחה חדשה|הזמנה חדשה';
-    const segs = clean(text).split(new RegExp(`\\n|\\.(?=\\s)|,(?!\\d)| ו?אחר כך (?=)| ואז (?=)| וגם (?=)| ו(?=(?:${verbs}) )| ו(?=[א-ת_]+(?: [א-ת_]+)? (?:שילם|שילמה|שילמו|נתן|נתנה|העביר|העבירה|מוכן|מוכנה) )`)).map(s => ' ' + s.replace(/[,.](?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim() + ' ').filter(s => s.trim());
+    const verbs = 'תוסיף|תוסיפי|תרשום|תרשמי|תכניס|תמחק|תוריד|תבטל|קניתי|שילמתי|קיבלתי|העברתי|נתתי|תפתח|תקבע|תעדכן|תשלח|תשלחי|לקוח חדש|לקוחה חדשה|הזמנה חדשה';
+    const segs = clean(text).split(new RegExp(`\\n|\\.(?=\\s)|,(?!\\d)| ו?אחר כך (?=)| ואז (?=)| וגם (?=)| ו(?=(?:${verbs}) )| ו(?=[א-ת_]+(?: [א-ת_]+)? (?:שילם|שילמה|שילמו|נתן|נתנה|העביר|העבירה|מוכן|מוכנה) )`)).map(s => ' ' + s.replace(/[,.](?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim() + ' ').filter(s => s.trim())
+      .flatMap(s => { const p = s.split(/(?= דף (?:חדש )?(?:לפאדי|למתפרה)(?= ))/); return p.length > 1 && /\d/.test(p[0]) ? p.map(x => x + ' ') : p.length > 2 ? [p[0] + p[1]].concat(p.slice(2)).map(x => x + ' ') : [s]; });
     const out = [], missed = [];
     let last = null;
-    for (const seg of segs) {
+    let pad = null;
+    const flush = () => { if (pad) { const a = parsePad(pad.text, db, now, pad.cont); out.push(a); last = null; pad = null; } };
+    for (let si = 0; si < segs.length; si++) {
+      const seg = segs[si];
+      if (padStart(seg, segs.slice(si).join(' '))) { flush(); pad = { text: seg, cont: false }; continue; }
+      if (pad && !OTHER.test(seg)) { pad.text += ' | ' + seg; continue; }
+      if (!pad && db.pad && PADKEY.test(seg) && !OTHER.test(seg) && !PRICE.test(seg)) { pad = { text: seg, cont: true }; continue; }
+      flush();
+      // "...ותשלח לו" אחרי מילוי דף: הדף נפתח אחרי האישור, ושם כפתור השליחה
+      if (out.length && out[out.length - 1].kind === 'pad' && SEND.test(seg) && !/ [הלבוא]*(?:לוז|מתקין)(?= )/.test(seg)) continue;
       let r = parseOne(seg, db, now, { prefix: Boolean(last && CARRY[last.kind]) });
+      if (last && ['rail', 'install'].includes(last.kind) && SEND.test(seg)) {
+        if (!r) r = parseOne(' תשלח למתקין ', db, now, null);
+        if (r[0].auto) r[0].v.date = last.v.date;
+      }
       if (!r && last && CARRY[last.kind]) {
         r = parseOne(` ${CARRY[last.kind]}${seg}`, db, now, null);
         if (r && last.v.date) r.forEach(x => { if (x.kind === last.kind) x.v.date = last.v.date; });
@@ -466,9 +604,10 @@
       }
       if (r) { out.push(...r); last = r[r.length - 1]; } else missed.push(seg.trim().replace(/_/g, ' '));
     }
+    flush();
     return { actions: out, missed };
   }
 
-  root.ViVoiceParse = { parse, toDigits: s => toDigits(clean(s).trim()), ymd };
+  root.ViVoiceParse = { parse, isPad: (text, db) => { const c = clean(text); return padStart(c, c) || Boolean(db.pad && PADKEY.test(c)); }, toDigits: s => toDigits(clean(s).trim()), ymd };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.ViVoiceParse;
 })(typeof window !== 'undefined' ? window : globalThis);

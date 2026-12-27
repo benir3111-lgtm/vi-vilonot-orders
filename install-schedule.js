@@ -269,6 +269,13 @@
     return L.join('\n');
   }
 
+  // לפקודות בדיבור: מה יישלח למתקין ביום הזה, ולאיזה מספר
+  window.ViInstall = {
+    has: day => jobsOf(day).some(j => !j.done) || railsOf(day).some(r => r.len || r.who),
+    message, phone: () => installer().phone || '',
+    url: day => `https://wa.me/${waNum(installer().phone)}?text=${encodeURIComponent(message(day))}`
+  };
+
   // ---------- פעולות ----------
   const app = document.getElementById('app');
   const onLz = () => location.hash.startsWith('#/x/install');

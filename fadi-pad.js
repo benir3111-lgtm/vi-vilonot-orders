@@ -198,6 +198,28 @@
     finally { btn.disabled = false; }
   });
 
+  // לפקודות בדיבור: הדף שפתוח עכשיו (גם אם עוד לא נשמר), ושמירה של דף שמולא בדיבור
+  const copy = x => JSON.parse(JSON.stringify(x));
+  window.ViPad = {
+    MAX_ROWS, blank: () => blank(''), pleats: PLEATS.map(p => p.v), steifs: STEIFS,
+    current: () => (onPad() ? copy(draft) : null),
+    // שומר ומחזיר פעולת ביטול
+    async put(d) {
+      const before = pages().find(p => p.id === d.id), old = before && copy(before), prev = draft && draft.id === d.id ? copy(draft) : null, key = draftKey;
+      const row = copy(d);
+      if (!row.num) row.num = String(nextNum());
+      if (old && old.cost != null) row.cost = old.cost;
+      await h.save(TABLE, copy(row));
+      draft = row;
+      return async () => {
+        if (old) await h.save(TABLE, { ...old });
+        else { await h.remove(TABLE, row.id); const tr = (h.rows._trash || []).find(x => x.row && x.row.id === row.id); if (tr) await h.remove('_trash', tr.id); }
+        const here = location.hash.startsWith('#/x/fadi?id=' + row.id);
+        draft = prev; draftKey = key;
+        if (here && !old) history.replaceState(null, '', prev ? '#/x/fadi?new=1' + (prev.orderId ? '&order=' + prev.orderId : '') : '#/x/fadi');
+      };
+    }
+  };
   async function savePhone() {
     const el = document.querySelector('[data-fp-phone]');
     const f = fadi();

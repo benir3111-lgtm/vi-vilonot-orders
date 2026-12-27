@@ -28,6 +28,7 @@
     const r = by(t, id); if (!r) return '';
     if (t === 'rail_prep') return `מסילה · ${r.who || 'בלי שם'} · ${r.len || '?'} מטר · ${dayTxt(r.date)}`;
     if (t === 'install_jobs') return `משימה בלו״ז · ${r.name || r.task || ''} · ${dayTxt(r.date)}`;
+    if (t === 'fadi_pad') return `דף מס׳ ${r.num} · ${r.customer || 'בלי שם'} · ${dayTxt(r.date)}`;
     if (t === 'orders') return `הזמנה · ${custName(r)} · ${m$(r.price)}`;
     if (t === 'purchases') return `קנייה · ${(by('suppliers', r.supplier) || {}).name || ''} · ${r.what || ''} · ${m$(r.amount)} · ${custName(by('orders', r.order))}`;
     if (t === 'supplierPayments') return `תשלום ל${(by('suppliers', r.supplier) || {}).name || ''} · ${m$(r.amount)} · ${dayTxt(r.date)}`;
@@ -83,6 +84,14 @@
     pageCost: { title: () => 'מחיר דף במתפרה', icon: 'file', fields: [['page', 'איזה דף', 'select', pageOpts, true], ['cost', 'כמה עלה', 'money', null, true]],
       hint: v => { const p = by('fadi_pad', v.page); return p && num(p.cost) ? `כרגע רשום ${m$(p.cost)}. המחיר יוחלף` : ''; }, check: v => (num(v.cost) > 0 ? '' : 'חסר סכום'),
       run: v => patch('fadi_pad', v.page, () => ({ cost: num(v.cost) })) },
+    pad: { title: v => (v.base && v.base.num ? `המשך דף מס׳ ${v.base.num} לפאדי` : 'דף לפאדי'), icon: 'file', fields: [['customer', 'שם הלקוח', 'text', null, true], ['order', 'הזמנה', 'select', () => [['', 'בלי הזמנה']].concat(orderOpts())], ['date', 'תאריך', 'date', null, true], ['rows', 'מידות', 'wins'], ['pleat', 'קפל', 'select', () => [['', 'לא נבחר']].concat(ViPad.pleats.map(x => [x, x]))], ['steif', 'שטייף', 'select', () => [['', 'לא נבחר']].concat(ViPad.steifs.map(x => [x, x]))], ['p', 'פי', 'money'], ['s', 'סיכה', 'money'], ['m', 'מכפלת', 'money'], ['qty', 'כמות הבד', 'text'], ['fabricType', 'סוג הבד', 'text']],
+      hint: () => 'אחרי האישור הדף ייפתח, ומשם שולחים לפאדי',
+      check: v => (v.rows.filter(r => r.h || r.w || r.room).length > ViPad.MAX_ROWS ? `בדף יש מקום ל-${ViPad.MAX_ROWS} חלונות. תוריד חלונות מכאן ותמלא אותם בדף נוסף` : ''),
+      run: async v => {
+        const { base, halfAll, order, ...f } = v, d = { ...(base || ViPad.blank()), ...f, orderId: order };
+        d.rows = v.rows.filter(r => r.h || r.w || r.room); if (!d.rows.length) d.rows = [{ half: '', h: '', w: '' }];
+        const undo = await ViPad.put(d); goTo = '#/x/fadi?id=' + d.id; return undo;
+      } },
     rail: { title: () => 'מסילה להכין', icon: 'wrench', fields: [['who', 'שם', 'text', null, true], ['len', 'אורך (מטר)', 'money', null, true], DATE],
       run: v => add('rail_prep', { date: v.date, len: String(v.len).trim(), qty: '1', who: v.who, done: false, order: Date.now() }) },
     install: { title: v => (v.order ? 'קביעת התקנה' : 'משימה בלו״ז'), icon: 'calendar', fields: [['order', 'הזמנה', 'select', () => [['', 'בלי הזמנה, רק משימה בלו״ז']].concat(orderOpts())], ['name', 'מי / איפה', 'text', null, v => !v.order, v => !v.order], DATE, ['time', 'שעה', 'time', null, v => Boolean(v.order)], ['task', 'מה לעשות', 'text', null, false, v => !v.order]],
@@ -115,7 +124,7 @@
       check: v => (v.phone || v.address || v.area ? '' : 'חסר מה לעדכן'), hint: v => { const c = by('customers', v.customer); const old = c && [v.phone && c.phone, v.address && c.address].filter(Boolean).join(', '); return old ? `כרגע רשום: ${old}. זה יוחלף` : ''; },
       run: v => patch('customers', v.customer, () => { const o = {}; ['phone', 'address', 'area'].forEach(k => { if (v[k]) o[k] = v[k]; }); return o; }) },
     remove: { title: () => 'מחיקה', icon: 'trash', red: true, fields: [['target', 'מה למחוק', 'select', a => a.options.map(k => [k, removeLabel(k)]).filter(x => x[1]), true]],
-      hint: v => (/^orders:/.test(v.target) ? 'ההזמנה תעבור לסל המחזור, ואפשר להחזיר אותה משם' : ''),
+      hint: v => (/^(?:orders|fadi_pad):/.test(v.target) ? 'זה יעבור למחוקים, ואפשר להחזיר משם' : ''),
       run: async v => {
         const t = v.target.slice(0, v.target.indexOf(':')), id = v.target.slice(t.length + 1);
         if (t === 'install') return patch('orders', id, () => ({ install: '' }));
@@ -124,6 +133,25 @@
         return async () => { await h.save(t, row); const tr = rows('_trash').find(x => x.row && x.row.id === id); if (tr) await h.remove('_trash', tr.id); };
       } }
   };
+  // מחבר את מה שנאמר עכשיו לדף שפתוח: חדר שכבר קיים מתעדכן, וחלון חדש נוסף
+  function padFill(a) {
+    const v = a.v, base = a.cont ? window.ViPad.current() : null;
+    if (!base) { v.date = v.date || today(); return a; }
+    const live = base.rows.filter(r => r.h || r.w || r.room || r.half), out = live.map(r => ({ room: '', ...r }));
+    const partial = r => r && !(r.h && r.w);
+    v.rows.forEach(r => {
+      let to = r.room && out.find(x => (x.room || '').trim() === r.room);
+      const end = out[out.length - 1];
+      if (!to && !r.room && partial(end) && !(r.h && end.h) && !(r.w && end.w)) to = end;
+      if (!to && !r.room && !r.h && !r.w) to = end;
+      if (to) ['h', 'w', 'half'].forEach(k => { if (r[k]) to[k] = r[k]; }); else out.push(r);
+    });
+    if (v.halfAll) out.forEach(r => { r.half = v.halfAll; });
+    const keep = k => v[k] || base[k] || '';
+    a.v = { order: v.order || base.orderId || '', rows: out, base };
+    ['customer', 'date', 'pleat', 'steif', 'p', 's', 'm', 'qty', 'fabricType'].forEach(k => { a.v[k] = keep(k); });
+    return a;
+  }
   function newOrder(v) {
     const paid = num(v.paid);
     return add('orders', { customer: v.customer, fabric: v.fabric || '', status: 'לקוח חדש', orderDate: v.date, price: num(v.price) || '', paid: paid || '', payMethod: paid ? v.method || '' : '' });
@@ -168,6 +196,27 @@
     return L;
   }
 
+  // ---------- הקראה בקול (הקול של הטלפון, חינם) ----------
+  const SPEAK = 'vi-voice-speak';
+  const synth = window.speechSynthesis;
+  let speakOn = true; try { speakOn = localStorage.getItem(SPEAK) !== '0'; } catch (_) {}
+  const MON = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+  const heVoice = () => (synth ? synth.getVoices().find(v => /^(he|iw)/i.test(v.lang)) : null);
+  const noVoice = () => !synth || (synth.getVoices().length > 0 && !heVoice());
+  if (synth) synth.getVoices(); // בחלק מהטלפונים הרשימה נטענת רק אחרי בקשה ראשונה
+  const spoken = L => L.join('. ').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '')
+    .replace(/(\d),(?=\d{3})/g, '$1').replace(/-\s*(\d+)\s*₪/g, 'מינוס $1 שקלים').replace(/(\d(?:\.\d+)?)\s*₪/g, '$1 שקלים').replace(/₪\s*(\d+)/g, '$1 שקלים')
+    .replace(/(\d{1,2})\.(\d{1,2})(?![\d]| מטר)/g, (m, d, mo) => (MON[mo - 1] ? `${+d} ב${MON[mo - 1]}` : m)).replace(/ · /g, ', ');
+  const hush = () => { if (synth) synth.cancel(); };
+  function read() {
+    if (!synth) return;
+    const L = acts.filter(a => a.kind === 'ask').flatMap(a => { try { return answer(a.v); } catch (_) { return []; } });
+    if (!L.length) return;
+    hush();
+    const u = new SpeechSynthesisUtterance(spoken(L)); u.lang = 'he-IL'; const v = heVoice(); if (v) u.voice = v;
+    synth.speak(u);
+  }
+
   // ---------- המסך ----------
   const css = document.createElement('style');
   css.textContent = `
@@ -199,6 +248,15 @@
   .vx-row>span{color:var(--muted);font-weight:700}
   .vx-row input,.vx-row select{width:100%;min-width:0;min-height:46px;padding:8px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--text);font:inherit;font-size:17px;font-weight:700}
   .vx-row.bad input,.vx-row.bad select{border-color:var(--c-red,#dc2626)}
+  .vx-wins{display:grid;gap:6px;padding:4px 0}
+  .vx-win{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) 54px 28px;gap:5px;align-items:center}
+  .vx-win.head{font-size:14px;font-weight:700;color:var(--muted);text-align:center}
+  .vx-win input,.vx-win select{width:100%;min-width:0;min-height:46px;padding:4px 6px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--text);font:inherit;font-size:16px;font-weight:700;text-align:center}
+  .vx-win button{width:28px;height:44px;border:0;background:none;color:var(--muted);font-size:22px;cursor:pointer}
+  .vx-say{display:flex;gap:8px}.vx-say .btn{flex:1;padding-inline:8px}
+  .vx-msg{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;padding:10px 12px;border-radius:12px;background:var(--bg);font-size:16px;line-height:1.5}
+  .vx-ok{margin:0;color:var(--c-green,#16a34a);font-weight:800;font-size:17px}
+  .vx-more{justify-self:stretch}
   .vx-warn{margin:0;padding:10px 12px;border-radius:12px;background:#FEF3C7;color:#78350F;font-weight:700;font-size:16px}
   .vx-hint{margin:0;color:var(--muted);font-size:16px}
   .vx-err{margin:0;color:var(--c-red,#dc2626);font-weight:700;font-size:16px}
@@ -210,20 +268,25 @@
   fab.type = 'button'; fab.className = 'vx-btn'; fab.innerHTML = MIC; fab.setAttribute('aria-label', 'פקודה בדיבור');
   document.body.append(fab);
 
-  let box = null, text = '', base = '', acts = [], missed = [], live = false, rec = null, state = '', busy = false, bad = {};
-  const EX = ['יהל שילם 500 במזומן', 'תוסיף מסילה ליהל 3.55', 'קניתי מאלי בד קרפ ליהל ב-762', 'שילמתי לפאדי 2,000 בהעברה', 'לקוח חדש רותי כהן, טלפון, עיר ומחיר', 'התקנה ליהל מחר בשעה 10', 'תמחק את המסילה של יהל', 'כמה יהל חייב?'];
-  const db = () => ({ customers: rows('customers'), orders: rows('orders'), suppliers: rows('suppliers'), rails: rows('rail_prep'), jobs: rows('install_jobs'), pads: rows('fadi_pad'), purchases: rows('purchases'), supplierPayments: rows('supplierPayments') });
+  let box = null, text = '', base = '', acts = [], missed = [], live = false, rec = null, state = '', busy = false, bad = {}, goTo = '', edited = false, userStop = false, saved = '';
+  const EX = ['יהל שילם 500 במזומן', 'תוסיף מסילה ליהל 3.55', 'קניתי מאלי בד קרפ ליהל ב-762', 'שילמתי לפאדי 2,000 בהעברה', 'לקוח חדש רותי כהן, טלפון, עיר ומחיר', 'התקנה ליהל מחר בשעה 10', 'דף לפאדי ליהל, סלון גובה 260 רוחב 320, קפל אמריקאי, שטייף 15', 'תשלח למתקין את הלו״ז של מחר', 'תמחק את המסילה של יהל', 'כמה יהל חייב?'];
+  const EXPAD = ['סלון גובה 260 רוחב 320 חצי כן', 'חדר שינה גובה 250 רוחב 180', 'עוד חלון אותו דבר', 'קפל אמריקאי, שטייף 15', 'פי 2.5, סיכה 8, מכפלת 10', 'כמות בד 12 מטר, פשתן'];
+  const db = () => ({ customers: rows('customers'), orders: rows('orders'), suppliers: rows('suppliers'), rails: rows('rail_prep'), jobs: rows('install_jobs'), pads: rows('fadi_pad'), pad: window.ViPad && ViPad.current(), purchases: rows('purchases'), supplierPayments: rows('supplierPayments') });
 
   function understand() {
-    bad = {};
+    bad = {}; saved = '';
     if (!text.trim()) { acts = []; missed = []; return; }
-    const r = P.parse(text, db()); acts = r.actions; missed = r.missed;
+    const r = P.parse(text, db()); acts = r.actions.map(a => (a.kind === 'pad' ? padFill(a) : a)); edited = false; missed = r.missed;
   }
   const val = (x, v) => (typeof x === 'function' ? x(v) : x);
   const shown = a => KINDS[a.kind].fields.filter(f => !f[5] || f[5](a.v));
   function fieldHtml(a, i, f) {
     const [k, label, type, opts] = f, v = a.v[k] == null ? '' : a.v[k], attr = `data-vx="${i}" data-k="${k}" aria-label="${esc(label)}"`;
     let inp;
+    if (type === 'wins') {
+      const one = (r, n, key, ph, mode) => `<input data-vx="${i}" data-k="rows" data-n="${n}" data-c="${key}" value="${esc(r[key] || '')}" placeholder="${ph}" aria-label="${ph}, חלון ${n + 1}" ${mode}>`;
+      return `<div class="vx-wins"><div class="vx-win head"><span>חדר</span><span>גובה</span><span>רוחב</span><span>חצי</span><span></span></div>${v ? v.map((r, n) => `<div class="vx-win">${one(r, n, 'room', 'חדר', '')}${one(r, n, 'h', 'גובה', 'inputmode="decimal" dir="ltr"')}${one(r, n, 'w', 'רוחב', 'inputmode="decimal" dir="ltr"')}<select data-vx="${i}" data-k="rows" data-n="${n}" data-c="half" aria-label="חצי, חלון ${n + 1}">${['', 'כן', 'לא'].map(x => `<option ${x === (r.half || '') ? 'selected' : ''} value="${x}">${x || '-'}</option>`).join('')}</select><button type="button" data-vx-rmwin="${i}" data-n="${n}" aria-label="הורדת חלון ${n + 1}">×</button></div>`).join('') : ''}${v && v.length ? '' : '<p class="vx-hint">עוד לא נאמרו מידות</p>'}</div>`;
+    }
     if (type === 'select') {
       const list = opts(a), blank = !list.some(o => o[0] === '') && (!v || !list.some(o => String(o[0]) === String(v)));
       inp = `<select ${attr}>${blank ? '<option value="">לבחור</option>' : ''}${list.map(o => `<option value="${esc(o[0])}" ${String(o[0]) === String(v) ? 'selected' : ''}>${esc(o[1])}</option>`).join('')}</select>`;
@@ -231,7 +294,16 @@
     return `<label class="vx-row ${bad[i + k] ? 'bad' : ''}"><span>${esc(label)}</span>${inp}</label>`;
   }
   function cardHtml(a, i) {
-    if (a.kind === 'ask') { let L; try { L = answer(a.v); } catch (_) { L = ['לא הצלחתי לחשב את זה']; } return `<section class="vx-card"><div class="vx-ans">${L.map((x, n) => (n ? `<span>${esc(x)}</span>` : `<b>${esc(x)}</b>`)).join('')}</div>${a.warn ? `<p class="vx-warn">${esc(a.warn)}</p>` : ''}</section>`; }
+    if (a.kind === 'ask') { let L; try { L = answer(a.v); } catch (_) { L = ['לא הצלחתי לחשב את זה']; } return `<section class="vx-card"><div class="vx-ans">${L.map((x, n) => (n ? `<span>${esc(x)}</span>` : `<b>${esc(x)}</b>`)).join('')}</div>${a.warn ? `<p class="vx-warn">${esc(a.warn)}</p>` : ''}
+      ${noVoice() ? '<p class="vx-hint">בטלפון הזה אין קול בעברית, אז אין הקראה</p>' : `<div class="vx-say"><button type="button" class="btn btn--ghost btn--sm" data-vx-read>להקריא שוב</button><button type="button" class="btn btn--ghost btn--sm" data-vx-mute aria-pressed="${speakOn}">${speakOn ? 'הקראה לבד: פועלת' : 'הקראה לבד: כבויה'}</button></div>`}</section>`; }
+    if (a.kind === 'send') {
+      const d = a.v.date, wait = acts.some(x => KINDS[x.kind]), ok = d && window.ViInstall && ViInstall.has(d);
+      return `<section class="vx-card"><header>${h.icon('chat')}הלו״ז למתקין<button type="button" data-vx-rm="${i}" aria-label="להוריד את הפעולה הזאת">×</button></header>
+        ${fieldHtml(a, i, ['date', 'לאיזה יום', 'date'])}
+        ${wait ? '<p class="vx-hint">קודם מאשרים ושומרים את מה שלמעלה, ואז תיפתח כאן השליחה עם הכל בפנים</p>'
+          : !ok ? '<p class="vx-warn">אין כלום בלו״ז של היום הזה</p>'
+          : `<div class="vx-msg">${esc(ViInstall.message(d).replace(/\*/g, ''))}</div>${ViInstall.phone() ? '' : '<p class="vx-hint">הטלפון של המתקין עוד לא רשום, אז בוחרים אותו בוואטסאפ</p>'}<a class="btn btn--primary" target="_blank" rel="noopener" data-vx-wa href="${esc(ViInstall.url(d))}">${h.icon('chat')}פתיחה בוואטסאפ</a>`}</section>`;
+    }
     const K = KINDS[a.kind], hint = K.hint && K.hint(a.v);
     return `<section class="vx-card ${K.red ? 'red' : ''}"><header>${h.icon(K.icon)}${esc(K.title(a.v))}<button type="button" data-vx-rm="${i}" aria-label="להוריד את הפעולה הזאת">×</button></header>
       ${a.warn ? `<p class="vx-warn">${esc(a.warn)}</p>` : ''}${shown(a).map(f => fieldHtml(a, i, f)).join('')}
@@ -239,15 +311,17 @@
   }
   function draw() {
     if (!box) return;
-    const doing = acts.filter(a => a.kind !== 'ask');
+    const doing = acts.filter(a => KINDS[a.kind]);
     const y = box.firstElementChild ? box.firstElementChild.scrollTop : 0;
     box.innerHTML = `<div class="vx-box" role="dialog" aria-modal="true" aria-label="פקודה בדיבור">
-      <div class="vx-head"><h2>${acts.length && !live ? (doing.length ? 'זה מה שהבנתי' : 'התשובה') : 'מה לרשום?'}</h2><button type="button" class="vx-x" data-vx-close aria-label="סגירה">×</button></div>
+      <div class="vx-head"><h2>${acts.length && !live ? (doing.length ? 'זה מה שהבנתי' : acts.some(a => a.kind === 'send') ? 'שליחה למתקין' : 'התשובה') : 'מה לרשום?'}</h2><button type="button" class="vx-x" data-vx-close aria-label="סגירה">×</button></div>
       ${acts.length && !live ? '' : `<button type="button" class="vx-mic ${live ? 'live' : ''}" data-vx-mic aria-label="${live ? 'סיימתי לדבר' : 'להתחיל לדבר'}">${MIC}</button><p class="vx-state" role="status">${esc(live ? 'מקשיב... לחיצה כשסיימת' : state || 'לחיצה ומדברים')}</p>`}
+      ${saved ? `<p class="vx-ok" role="status">${esc(saved)}</p>` : ''}
       <textarea data-vx-text aria-label="מה ששמעתי" placeholder="כאן יופיע מה שאמרת. אפשר גם לתקן או לכתוב" ${live ? 'readonly' : ''}>${esc(text)}</textarea>
       ${!live && missed.length ? `<p class="vx-warn">לא הבנתי: "${esc(missed.join('", "'))}". אפשר לתקן את הטקסט למעלה או להגיד שוב.</p>` : ''}
       ${live ? '' : acts.map(cardHtml).join('')}
-      ${!text && !live ? `<ul class="vx-ex">${EX.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${!text && !live ? `<ul class="vx-ex">${(window.ViPad && ViPad.current() ? EXPAD : EX).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${live || !text || edited || busy || !doing.length ? '' : `<button type="button" class="btn btn--ghost vx-more" data-vx-mic>${MIC}להמשיך לדבר</button>`}
       ${live || !text ? '' : `<div class="vx-acts">${doing.length ? `<button type="button" class="btn btn--primary" data-vx-ok ${busy ? 'disabled' : ''}>${busy ? 'שומר...' : doing.length > 1 ? `אישור, לשמור ${doing.length}` : 'אישור ושמירה'}</button>` : ''}<button type="button" class="btn btn--ghost" data-vx-again ${busy ? 'disabled' : ''}>${doing.length ? 'להקליט שוב' : 'עוד פקודה'}</button></div>`}
     </div>`;
     box.firstElementChild.scrollTop = y;
@@ -259,18 +333,20 @@
     text = ''; acts = []; missed = []; state = ''; bad = {}; busy = false;
     listen();
   }
-  function close() { stop(true); if (box) box.remove(); box = null; document.body.classList.remove('vx-on'); }
-  function stop(drop) { if (!rec) return; const r = rec; if (drop) { rec = null; live = false; try { r.abort(); } catch (_) {} } else { try { r.stop(); } catch (_) {} } }
+  function close() { hush(); stop(true); if (box) box.remove(); box = null; document.body.classList.remove('vx-on'); }
+  function stop(drop) { if (!rec) return; const r = rec; if (drop) { rec = null; live = false; try { r.abort(); } catch (_) {} } else { userStop = true; try { r.stop(); } catch (_) {} } }
 
   const ERR = { 'not-allowed': 'המיקרופון חסום. בהגדרות של הדפדפן מאשרים מיקרופון לאתר הזה', 'service-not-allowed': 'הדפדפן הזה לא מאפשר זיהוי דיבור. אפשר להקליט עם המיקרופון של המקלדת', 'no-speech': 'לא שמעתי כלום. לחיצה ומנסים שוב', 'audio-capture': 'לא נמצא מיקרופון', network: 'אין קליטה מספיק טובה לזיהוי הדיבור. לחיצה ומנסים שוב', 'language-not-supported': 'הדפדפן הזה לא מזהה עברית. אפשר להקליט עם המיקרופון של המקלדת' };
   function listen() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { state = 'הדפדפן הזה לא מזהה דיבור. לחיצה על השדה למטה, ואז על המיקרופון של המקלדת'; draw(); return; }
-    stop(true);
-    const r = rec = new SR(); base = text.trim(); state = '';
+    hush(); stop(true);
+    const r = rec = new SR(); base = text.trim(); state = ''; userStop = false;
+    let heard = false;
     r.lang = 'he-IL'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
     r.onresult = e => {
       if (rec !== r) return;
+      heard = true;
       // באנדרואיד אותו משפט חוזר לפעמים כמה פעמים וגדל, אז לא מחברים כפול
       let said = '';
       for (let i = 0; i < e.results.length; i++) { const t = e.results[i][0].transcript.trim(); if (t.startsWith(said)) said = t; else said += ' ' + t; }
@@ -278,7 +354,11 @@
       const ta = box && box.querySelector('[data-vx-text]'); if (ta) ta.value = text;
     };
     r.onerror = e => { if (rec === r) state = ERR[e.error] || (e.error === 'aborted' ? '' : 'ההקלטה נעצרה. לחיצה ומנסים שוב'); };
-    r.onend = () => { if (rec !== r) return; rec = null; live = false; understand(); act(); draw(); };
+    r.onend = () => { if (rec !== r) return; rec = null; live = false;
+      // בדף לפאדי עוצרים למדוד ולקרוא מידות, אז ממשיכים להקשיב עד שיש שקט או לחיצה
+      if (heard && !userStop && !document.hidden && P.isPad(text, db())) { listen(); return; }
+      if (text) state = '';
+      understand(); act(); draw(); if (speakOn) read(); };
     try { r.start(); live = true; } catch (_) { rec = null; live = false; state = 'ההקלטה לא התחילה. לחיצה ומנסים שוב'; }
     draw();
   }
@@ -289,20 +369,23 @@
     if (busy) return;
     bad = {};
     acts.forEach((a, i) => {
-      if (a.kind === 'ask') return;
+      if (!KINDS[a.kind]) return;
       shown(a).forEach(f => { if (val(f[4], a.v) && !String(a.v[f[0]] == null ? '' : a.v[f[0]]).trim()) { bad[i + f[0]] = 1; bad['e' + i] = bad['e' + i] || `חסר: ${f[1]}`; } });
       const c = !bad['e' + i] && KINDS[a.kind].check && KINDS[a.kind].check(a.v); if (c) bad['e' + i] = c;
     });
     if (Object.keys(bad).length) { draw(); const el = box.querySelector('.vx-err'); if (el) el.scrollIntoView({ block: 'center' }); return; }
-    busy = true; draw();
+    busy = true; goTo = ''; draw();
     const undo = []; let n = 0, err = '';
-    for (const a of acts.filter(x => x.kind !== 'ask')) {
+    for (const a of acts.filter(x => KINDS[x.kind])) {
       try { undo.unshift(await KINDS[a.kind].run(a.v)); n++; acts.splice(acts.indexOf(a), 1); } catch (e) { err = e.message || 'השמירה נכשלה'; break; }
     }
     busy = false;
     h.render();
-    if (err) { const i = acts.findIndex(a => a.kind !== 'ask'); bad = { ['e' + i]: `${n ? `${n} כבר נשמרו. זאת לא נשמרה: ` : 'לא נשמר: '}${err}` }; draw(); return; }
+    if (err) { const i = acts.findIndex(a => KINDS[a.kind]); bad = { ['e' + i]: `${n ? `${n} כבר נשמרו. זאת לא נשמרה: ` : 'לא נשמר: '}${err}` }; draw(); return; }
+    // נשארה שליחה למתקין: עכשיו ההודעה כבר כוללת את מה שנשמר
+    if (acts.some(a => a.kind === 'send')) { saved = n > 1 ? `${n} פעולות נשמרו` : 'נשמר'; draw(); return; }
     close();
+    if (goTo && location.hash !== goTo) { const go = goTo; await new Promise(r => { window.addEventListener('hashchange', () => setTimeout(r, 0), { once: true }); location.hash = go; }); }
     h.toast(n > 1 ? `${n} פעולות נשמרו` : 'נשמר', async () => { try { for (const u of undo) await u(); h.render(); h.toast('בוטל'); } catch (e) { h.render(); h.toast('הביטול לא הושלם. ' + (e.message || '')); } });
   }
 
@@ -314,17 +397,25 @@
     if (t.closest('[data-vx-mic]')) { if (live) stop(); else listen(); return; }
     if (t.closest('[data-vx-again]')) { text = ''; acts = []; missed = []; listen(); return; }
     const rm = t.closest('[data-vx-rm]'); if (rm && !busy) { acts.splice(+rm.dataset.vxRm, 1); bad = {}; if (!acts.length) { text = ''; state = ''; missed = []; } draw(); return; }
+    if (t.closest('[data-vx-read]')) { read(); return; }
+    if (t.closest('[data-vx-mute]')) { speakOn = !speakOn; try { localStorage.setItem(SPEAK, speakOn ? '1' : '0'); } catch (_) {} if (!speakOn) hush(); draw(); return; }
+    if (t.closest('[data-vx-wa]')) { setTimeout(close, 300); return; }
+    const rw = t.closest('[data-vx-rmwin]'); if (rw && !busy) { acts[+rw.dataset.vxRmwin].v.rows.splice(+rw.dataset.n, 1); edited = true; bad = {}; draw(); return; }
     if (t.closest('[data-vx-ok]')) saveAll();
   });
   document.addEventListener('input', e => {
     const el = e.target.closest && e.target.closest('.vx [data-vx]'); if (!el) return;
-    const a = acts[+el.dataset.vx]; a.v[el.dataset.k] = el.value; a.warn = '';
+    const a = acts[+el.dataset.vx]; edited = true; const more = box.querySelector('.vx-more'); if (more) more.remove();
+    if (el.dataset.n != null) { a.v.rows[+el.dataset.n][el.dataset.c] = el.value; return; }
+    a.v[el.dataset.k] = el.value; a.warn = '';
+    if (a.kind === 'send') { draw(); return; }
+    if (a.kind === 'pad' && el.dataset.k === 'order' && el.value) a.v.customer = custName(by('orders', el.value)).trim();
     if (el.tagName === 'SELECT') { bad = {}; draw(); return; }
     const hint = box.querySelector(`[data-vx-hint="${el.dataset.vx}"]`), K = KINDS[a.kind]; if (hint) hint.textContent = (K.hint && K.hint(a.v)) || '';
   });
   document.addEventListener('change', e => { if (e.target.closest && e.target.closest('.vx [data-vx-text]')) { text = e.target.value; understand(); act(); draw(); } });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && box && !busy) close(); });
   // נעילה או יציאה מהאפליקציה עוצרות את ההקלטה
-  document.addEventListener('visibilitychange', () => { if (document.hidden && live) stop(); });
-  window.ViVoice = { open, say: s => { if (!box) open(); stop(true); text = s; understand(); act(); draw(); return acts; } };
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { hush(); if (live) stop(); } });
+  window.ViVoice = { open, say: s => { if (!box) open(); stop(true); text = s; understand(); act(); draw(); return acts; }, spoken };
 })();
