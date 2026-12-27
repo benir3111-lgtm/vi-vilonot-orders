@@ -7,7 +7,31 @@
   const JOBS = 'install_jobs';
   const SET = 'installer';
   const RAILS = 'rail_prep';
-  const railsOf = day => rows(RAILS).filter(r => r.date === day).sort((a, b) => (a.order || 0) - (b.order || 0));
+  // מה שהוקלד במסילות ועוד בדרך לענן. המסך וההודעה למתקין רואים אותו מיד, בלי לחכות לשמירה
+  const drafts = {};
+  let railQueue = Promise.resolve();
+  function setRail(id, patch) {
+    drafts[id] = { ...drafts[id], ...patch };
+    railQueue = railQueue.then(async () => {
+      const cur = rows(RAILS).find(x => x.id === id);
+      const sent = { ...drafts[id] };
+      if (!cur || !Object.keys(sent).length) return;
+      try {
+        await h.save(RAILS, { ...cur, ...sent });
+        Object.keys(sent).forEach(k => { if (drafts[id] && drafts[id][k] === sent[k]) delete drafts[id][k]; });
+      } catch (err) { h.toast('המסילה לא נשמרה. בדוק את הקליטה ונסה שוב'); }
+    });
+    return railQueue;
+  }
+  // אוסף מהמסך כל שם ואורך שהוקלדו, גם אם עוד לא יצאו מהשדה
+  function flushRails(day) {
+    const list = railsOf(day);
+    document.querySelectorAll('[data-rail] [data-r]').forEach(el => {
+      const r = list.find(x => x.id === el.closest('[data-rail]').dataset.rail);
+      if (r && String(r[el.dataset.r] || '') !== el.value.trim()) setRail(r.id, { [el.dataset.r]: el.value.trim() });
+    });
+  }
+  const railsOf = day => rows(RAILS).filter(r => r.date === day).map(r => ({ ...r, ...drafts[r.id] })).sort((a, b) => (a.order || 0) - (b.order || 0));
   const num = v => parseFloat(String(v || '').replace(',', '.')) || 0;
   const esc = h.esc;
   const rows = id => h.rows[id] || [];
@@ -235,10 +259,10 @@
       if (j.task) L.push(j.task);
       if (place(j)) L.push(`ניווט: https://waze.com/ul?q=${encodeURIComponent(place(j))}&navigate=yes`);
     });
-    const rs = railsOf(day).filter(r => r.len);
+    const rs = railsOf(day).filter(r => r.len || r.who);
     if (rs.length) {
       L.push(''); L.push('*מסילות להכין:*');
-      rs.forEach(r => L.push(`• ${r.who ? `${r.who} · ` : ''}${r.len} מטר`));
+      rs.forEach(r => L.push(`• ${[r.who, r.len ? `${r.len} מטר` : 'חסר אורך'].filter(Boolean).join(' · ')}`));
     }
     const link = installerLink(day);
     if (link) { L.push(''); L.push('*כשמסיימים משימה, מסמנים וי כאן:*'); L.push(link); }
@@ -252,8 +276,7 @@
     if (!onLz()) return;
     const rin = e.target.closest('[data-rail] [data-r]');
     if (rin) {
-      const r = rows(RAILS).find(x => x.id === rin.closest('[data-rail]').dataset.rail);
-      if (r) { try { await h.save(RAILS, { ...r, [rin.dataset.r]: rin.value.trim() }); } catch (err) { h.toast('השמירה נכשלה'); } }
+      setRail(rin.closest('[data-rail]').dataset.rail, { [rin.dataset.r]: rin.value.trim() });
       return;
     }
     const pick = e.target.closest('[data-lz-pick]');
@@ -271,6 +294,7 @@
     const t = e.target;
     const radd = t.closest('[data-rail-add]');
     if (radd) {
+      flushRails(radd.dataset.railAdd);
       await h.save(RAILS, { id: uuid(), date: radd.dataset.railAdd, len: '', qty: '1', who: '', done: false, order: Date.now() });
       h.render(); setTimeout(() => { const ins = document.querySelectorAll('[data-r="len"]'); ins[ins.length - 1]?.focus(); }, 0);
       return;
@@ -287,9 +311,9 @@
       return;
     }
     const rok = t.closest('[data-rail-ok]');
-    if (rok) { const r = rows(RAILS).find(x => x.id === rok.closest('[data-rail]').dataset.rail); if (r) { await h.save(RAILS, { ...r, done: !r.done }); h.render(); } return; }
+    if (rok) { const r = rows(RAILS).find(x => x.id === rok.closest('[data-rail]').dataset.rail); if (r) { flushRails(r.date); await setRail(r.id, { done: !({ ...r, ...drafts[r.id] }).done }); h.render(); } return; }
     const rrm = t.closest('[data-rail-rm]');
-    if (rrm) { const id = rrm.closest('[data-rail]').dataset.rail; await h.remove(RAILS, id); h.render(); return; }
+    if (rrm) { const id = rrm.closest('[data-rail]').dataset.rail; delete drafts[id]; await h.remove(RAILS, id); h.render(); return; }
     if (t.closest('[data-lz-new]')) { editing = 'new'; h.render(); setTimeout(() => document.getElementById('lz-name-0')?.focus(), 0); return; }
     if (t.closest('[data-lz-cancel]')) { editing = null; h.render(); return; }
     const ed = t.closest('[data-lz-edit]');
@@ -340,8 +364,9 @@
     if (send) {
       const ph = document.querySelector('[data-lz-phone]');
       const phone = ph ? ph.value.trim() : '';
-      if (phone && phone !== installer().phone) { try { await h.save(SET, { ...(installer().id ? installer() : { id: uuid() }), phone }); } catch (_) {} }
+      flushRails(send.dataset.lzSend);
       window.open(`https://wa.me/${waNum(phone)}?text=${encodeURIComponent(message(send.dataset.lzSend))}`, '_blank', 'noopener');
+      if (phone && phone !== installer().phone) { try { await h.save(SET, { ...(installer().id ? installer() : { id: uuid() }), phone }); } catch (_) {} }
     }
   });
 })();

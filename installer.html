@@ -97,14 +97,14 @@
       var list = document.getElementById('list');
       if (!token) { list.innerHTML = '<p class="empty">הקישור לא שלם. בקש מבני לשלוח שוב את הלו״ז.</p>'; return; }
       if (data === false) { list.innerHTML = '<p class="empty">הקישור לא תקף. בקש מבני לשלוח שוב את הלו״ז.</p>'; return; }
-      var ts = tasks(), rails = (data && data.rails || []).filter(function (r) { return r.len; }).sort(function (a, b) { return (+a.order || 0) - (+b.order || 0); });
-      var all = ts.length + rails.filter(function (r) { return r.len; }).length;
-      var done = ts.filter(function (t) { return t.done; }).length + rails.filter(function (r) { return r.len && r.done; }).length;
+      var ts = tasks(), rails = (data && data.rails || []).filter(function (r) { return r.len || r.who; }).sort(function (a, b) { return (+a.order || 0) - (+b.order || 0); });
+      var all = ts.length + rails.filter(function (r) { return r.len || r.who; }).length;
+      var done = ts.filter(function (t) { return t.done; }).length + rails.filter(function (r) { return (r.len || r.who) && r.done; }).length;
       document.getElementById('bar').style.width = all ? Math.round(done / all * 100) + '%' : '0';
       var html = '';
       if (rails.length) {
-        html += '<h2>מסילות להכין</h2><div class="card">' + rails.filter(function (r) { return r.len; }).map(function (r) {
-          return '<div class="rail ' + (r.done ? 'ok' : '') + '" data-id="' + esc(r.id) + '" data-done="' + (r.done ? 1 : 0) + '"><span class="chk">✓</span><span>' + (r.who ? esc(r.who) + ' · ' : '') + '<b>' + esc(r.len) + ' מטר</b></span></div>';
+        html += '<h2>מסילות להכין</h2><div class="card">' + rails.filter(function (r) { return r.len || r.who; }).map(function (r) {
+          return '<div class="rail ' + (r.done ? 'ok' : '') + '" data-id="' + esc(r.id) + '" data-done="' + (r.done ? 1 : 0) + '"><span class="chk">✓</span><span>' + (r.who ? esc(r.who) + ' · ' : '') + '<b>' + (r.len ? esc(r.len) + ' מטר' : 'חסר אורך') + '</b></span></div>';
         }).join('') + '</div>';
       }
       if (ts.length) html += '<h2>משימות · ' + ts.filter(function (t) { return t.done; }).length + ' מתוך ' + ts.length + ' בוצעו</h2>';
