@@ -139,7 +139,7 @@
       const now = new Date().toISOString();
       const list = DB.rows[tableId] || (DB.rows[tableId] = []);
       const existing = list.find(r => r.id === row.id);
-      const clean = { ...row, updated_at: now };
+      const clean = { ...(BP.beforeSave ? BP.beforeSave(tableId, row, existing) : row), updated_at: now };
       if (!clean.id) clean.id = uid();
       if (!existing) clean.created_at = clean.created_at || now;
       if (LIVE) {
@@ -163,6 +163,8 @@
       if (!LIVE) Demo.persist();
     },
     async saveSettings(patch) {
+      // קוראים קודם את ההגדרות מהענן, כדי שמכשיר עם עותק ישן לא ימחק הגדרה חדשה
+      if (LIVE) { const { data } = await sb.from('workspaces').select('settings').eq('id', ws.id).single(); if (data && data.settings) Object.assign(DB.settings, data.settings); }
       Object.assign(DB.settings, patch);
       if (LIVE) { const { error } = await sb.from('workspaces').update({ settings: DB.settings }).eq('id', ws.id); if (error) throw error; }
       else Demo.persist();
@@ -484,6 +486,7 @@
     table: T, field: F, display, money, relDay, esc, icon, itemHtml,
     top: (title, sub, back) => topHtml(title, sub, back),
     save: (tableId, row) => api.save(tableId, row),
+    saveSettings: patch => api.saveSettings(patch),
     upload: file => api.uploadPhoto(file),
     remove: (tableId, id) => api.remove(tableId, id),
     toast: (text, undo) => toast(text, undo),

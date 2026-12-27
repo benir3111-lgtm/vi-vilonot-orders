@@ -40,6 +40,8 @@
   const leftOf = o => Math.max(0, num(o.price) - num(o.paid));
   // מכירה: הזמנה שהגיעה לתפירה, או שהלקוח כבר שילם עליה מקדמה
   const confirmed = o => CONFIRMED.includes(o.status) || num(o.paid) > 0;
+  // כשהסטטוס עובר ל"שולם", גם הסכום ששולם מתעדכן למחיר המלא
+  if (window.BLUEPRINT) BLUEPRINT.beforeSave = (table, row, old) => table === 'orders' && row.status === 'שולם' && old && old.status !== 'שולם' && num(row.price) > num(row.paid) ? { ...row, paid: num(row.price) } : row;
   const custOf = o => rows('customers').find(c => c.id === o.customer);
   // רחלי: סניף הצפון. היא מוכרת ומתקינה לבד, והכסף עובר דרכנו. מזוהה לפי "(רחלי)" בשם הלקוח
   const isRacheli = o => /\(\s*רחלי/.test((custOf(o) || {}).name || '');
