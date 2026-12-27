@@ -256,6 +256,7 @@
   .vx-say{display:flex;gap:8px}.vx-say .btn{flex:1;padding-inline:8px}
   .vx-msg{white-space:pre-wrap;overflow-wrap:anywhere;max-height:220px;overflow:auto;padding:10px 12px;border-radius:12px;background:var(--bg);font-size:16px;line-height:1.5}
   .vx-ok{margin:0;color:var(--c-green,#16a34a);font-weight:800;font-size:17px}
+  .vx-pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.vx-pick .btn{padding-inline:4px;min-width:0;font-size:15px}
   .vx-more{justify-self:stretch}
   .vx-warn{margin:0;padding:10px 12px;border-radius:12px;background:#FEF3C7;color:#78350F;font-weight:700;font-size:16px}
   .vx-hint{margin:0;color:var(--muted);font-size:16px}
@@ -276,7 +277,9 @@
   function understand() {
     bad = {}; saved = ''; sent.clear();
     if (!text.trim()) { acts = []; missed = []; return; }
-    const r = P.parse(text, db()); acts = r.actions.map(a => (a.kind === 'pad' ? padFill(a) : a)); edited = false; missed = r.missed;
+    let r; try { r = P.parse(text, db()); } catch (_) { r = { actions: [], missed: [text] }; }
+    if (!r.actions.length && !r.missed.length) r.missed = [text];
+    acts = r.actions.map(a => (a.kind === 'pad' ? padFill(a) : a)); edited = false; missed = r.missed;
   }
   const val = (x, v) => (typeof x === 'function' ? x(v) : x);
   const shown = a => KINDS[a.kind].fields.filter(f => !f[5] || f[5](a.v));
@@ -309,18 +312,30 @@
       ${a.warn ? `<p class="vx-warn">${esc(a.warn)}</p>` : ''}${shown(a).map(f => fieldHtml(a, i, f)).join('')}
       <p class="vx-hint" data-vx-hint="${i}">${esc(hint || '')}</p>${bad['e' + i] ? `<p class="vx-err" role="alert">${esc(bad['e' + i])}</p>` : ''}</section>`;
   }
+  // משפט שלא הובן: בוחרים מה זה, והכרטיס נפתח עם מה שכן נקלט. ככה תמיד אפשר להגיע לאישור
+  const PICK = [['payment', 'לקוח שילם', 'שילם'], ['supplierPay', 'שילמתי לספק', 'שילמתי'], ['purchase', 'קנייה מספק', 'קניתי'], ['rail', 'מסילה', 'מסילה'], ['install', 'התקנה', 'התקנה'], ['pad', 'דף לפאדי', 'דף לפאדי'], ['newCustomer', 'לקוח חדש', 'לקוח חדש'], ['newOrder', 'הזמנה חדשה', 'הזמנה חדשה'], ['note', 'הערה', 'הערה']];
+  function choose(kind) {
+    const said = missed.join(' '), p = PICK.find(x => x[0] === kind);
+    let a = null;
+    try { a = P.parse(`${p[2]} ${said.replace(/,/g, ' ')}`, db()).actions.find(x => x.kind === kind || (kind === 'newOrder' && x.kind === 'newCustomer')); } catch (_) {}
+    if (!a) a = { kind, v: { date: today(), withOrder: 'כן', rows: [], what: kind === 'supplierPay' ? 'תשלום' : '' }, warn: '' };
+    if (kind === 'note' && !a.v.note) a.v.note = said;
+    if (kind === 'pad') a = padFill(a);
+    acts.push(a); missed = []; edited = true; draw();
+  }
   function draw() {
     if (!box) return;
     const doing = acts.filter(a => KINDS[a.kind]);
     const y = box.firstElementChild ? box.firstElementChild.scrollTop : 0;
     box.innerHTML = `<div class="vx-box" role="dialog" aria-modal="true" aria-label="פקודה בדיבור">
       <div class="vx-head"><h2>${acts.length && !live ? (doing.length ? 'זה מה שהבנתי' : acts.some(a => a.kind === 'send') ? 'שליחת הלו״ז' : 'התשובה') : 'מה לרשום?'}</h2><button type="button" class="vx-x" data-vx-close aria-label="סגירה">×</button></div>
-      ${acts.length && !live ? '' : `<button type="button" class="vx-mic ${live ? 'live' : ''}" data-vx-mic aria-label="${live ? 'סיימתי לדבר' : 'להתחיל לדבר'}">${MIC}</button><p class="vx-state" role="status">${esc(live ? 'מקשיב... לחיצה כשסיימת' : state || 'לחיצה ומדברים')}</p>`}
+      ${acts.length && !live ? '' : `<button type="button" class="vx-mic ${live ? 'live' : ''}" data-vx-mic aria-label="${live ? 'סיימתי לדבר' : 'להתחיל לדבר'}">${MIC}</button><p class="vx-state" role="status">${esc(live ? 'מקשיב...' : state || 'לחיצה ומדברים')}</p>`}
       ${saved ? `<p class="vx-ok" role="status">${esc(saved)}</p>` : ''}
       <textarea data-vx-text aria-label="מה ששמעתי" placeholder="כאן יופיע מה שאמרת. אפשר גם לתקן או לכתוב" ${live ? 'readonly' : ''}>${esc(text)}</textarea>
-      ${!live && missed.length ? `<p class="vx-warn">לא הבנתי: "${esc(missed.join('", "'))}". אפשר לתקן את הטקסט למעלה או להגיד שוב.</p>` : ''}
+      ${!live && missed.length ? `<p class="vx-warn">לא הבנתי: "${esc(missed.join('", "'))}". אפשר לתקן את הטקסט למעלה, או לבחור מה זה:</p><div class="vx-pick">${PICK.map(x => `<button type="button" class="btn btn--ghost btn--sm" data-vx-pick="${x[0]}">${x[1]}</button>`).join('')}</div>` : ''}
       ${live ? '' : acts.map(cardHtml).join('')}
       ${!text && !live ? `<ul class="vx-ex">${(window.ViPad && ViPad.current() ? EXPAD : EX).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${live ? '<div class="vx-acts"><button type="button" class="btn btn--primary" data-vx-mic>סיימתי, להמשיך לאישור</button></div>' : ''}
       ${live || !text || edited || busy || !doing.length ? '' : `<button type="button" class="btn btn--ghost vx-more" data-vx-mic>${MIC}להמשיך לדבר</button>`}
       ${live || !text ? '' : `<div class="vx-acts">${doing.length ? `<button type="button" class="btn btn--primary" data-vx-ok ${busy ? 'disabled' : ''}>${busy ? 'שומר...' : doing.length > 1 ? `אישור, לשמור ${doing.length}` : 'אישור ושמירה'}</button>` : ''}<button type="button" class="btn btn--ghost" data-vx-again ${busy ? 'disabled' : ''}>${doing.length ? 'להקליט שוב' : 'עוד פקודה'}</button></div>`}
     </div>`;
@@ -334,32 +349,36 @@
     listen();
   }
   function close() { hush(); stop(true); if (box) box.remove(); box = null; document.body.classList.remove('vx-on'); }
-  function stop(drop) { if (!rec) return; const r = rec; if (drop) { rec = null; live = false; try { r.abort(); } catch (_) {} } else { userStop = true; try { r.stop(); } catch (_) {} } }
+  function stop(drop) { if (!rec) return; const r = rec; if (drop) { rec = null; live = false; try { r.onresult = null; r.abort(); } catch (_) {} } else { userStop = true; try { r.stop(); } catch (_) {} setTimeout(() => r.done && r.done(), 1000); } }
 
   const ERR = { 'not-allowed': 'המיקרופון חסום. בהגדרות של הדפדפן מאשרים מיקרופון לאתר הזה', 'service-not-allowed': 'הדפדפן הזה לא מאפשר זיהוי דיבור. אפשר להקליט עם המיקרופון של המקלדת', 'no-speech': 'לא שמעתי כלום. לחיצה ומנסים שוב', 'audio-capture': 'לא נמצא מיקרופון', network: 'אין קליטה מספיק טובה לזיהוי הדיבור. לחיצה ומנסים שוב', 'language-not-supported': 'הדפדפן הזה לא מזהה עברית. אפשר להקליט עם המיקרופון של המקלדת' };
+  const bare = x => x.replace(/[^א-תa-z0-9]/gi, '');
   function listen() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { state = 'הדפדפן הזה לא מזהה דיבור. לחיצה על השדה למטה, ואז על המיקרופון של המקלדת'; draw(); return; }
     hush(); stop(true);
     const r = rec = new SR(); base = text.trim(); state = ''; userStop = false;
-    let heard = false;
+    let heard = false, over = false, timer = 0;
+    // יש טלפונים שלא מודיעים שההקלטה נגמרה. אחרי שקט מסיימים לבד, כדי שמסך האישור תמיד יופיע
+    const quiet = ms => { clearTimeout(timer); timer = setTimeout(() => { try { r.stop(); } catch (_) {} timer = setTimeout(() => r.done(), 1200); }, ms); };
     r.lang = 'he-IL'; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
     r.onresult = e => {
       if (rec !== r) return;
-      heard = true;
+      heard = true; quiet(3500);
       // באנדרואיד אותו משפט חוזר לפעמים כמה פעמים וגדל, אז לא מחברים כפול
       let said = '';
-      for (let i = 0; i < e.results.length; i++) { const t = e.results[i][0].transcript.trim(); if (t.startsWith(said)) said = t; else said += ' ' + t; }
+      for (let i = 0; i < e.results.length; i++) { const t = e.results[i][0].transcript.trim(); const n = bare(t), o = bare(said); if (n.startsWith(o)) said = t; else if (!o.startsWith(n)) said += ' ' + t; }
       text = [base, said].filter(Boolean).join(', ');
       const ta = box && box.querySelector('[data-vx-text]'); if (ta) ta.value = text;
     };
     r.onerror = e => { if (rec === r) state = ERR[e.error] || (e.error === 'aborted' ? '' : 'ההקלטה נעצרה. לחיצה ומנסים שוב'); };
-    r.onend = () => { if (rec !== r) return; rec = null; live = false;
+    r.done = () => { if (over || rec !== r) return; over = true; clearTimeout(timer); rec = null; live = false;
       // בדף לפאדי עוצרים למדוד ולקרוא מידות, אז ממשיכים להקשיב עד שיש שקט או לחיצה
       if (heard && !userStop && !document.hidden && P.isPad(text, db())) { listen(); return; }
       if (text) state = '';
       understand(); act(); draw(); if (speakOn) read(); };
-    try { r.start(); live = true; } catch (_) { rec = null; live = false; state = 'ההקלטה לא התחילה. לחיצה ומנסים שוב'; }
+    r.onend = r.done;
+    try { r.start(); live = true; quiet(9000); } catch (_) { rec = null; live = false; state = 'ההקלטה לא התחילה. לחיצה ומנסים שוב'; }
     draw();
   }
   // "תפתח את יהל": עוברים ישר למסך
@@ -400,6 +419,7 @@
     if (t.closest('[data-vx-read]')) { read(); return; }
     if (t.closest('[data-vx-mute]')) { speakOn = !speakOn; try { localStorage.setItem(SPEAK, speakOn ? '1' : '0'); } catch (_) {} if (!speakOn) hush(); draw(); return; }
     const wa = t.closest('[data-vx-wa]'); if (wa) { const a = acts.find(x => x.kind === 'send'); if (wa.dataset.vxWa === 'g' && a) ViInstall.copyForGroup(a.v.date); setTimeout(() => { sent.add(wa.dataset.vxWa); draw(); }, 300); return; }
+    const pk = t.closest('[data-vx-pick]'); if (pk && !busy) { choose(pk.dataset.vxPick); return; }
     const rw = t.closest('[data-vx-rmwin]'); if (rw && !busy) { acts[+rw.dataset.vxRmwin].v.rows.splice(+rw.dataset.n, 1); edited = true; bad = {}; draw(); return; }
     if (t.closest('[data-vx-ok]')) saveAll();
   });
