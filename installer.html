@@ -45,6 +45,7 @@
     .rail .chk { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; color: transparent; font-weight: 800; }
     .rail.ok .chk { background: var(--green); border-color: var(--green); color: #fff; }
     .rail.ok span { text-decoration: line-through; color: var(--muted); }
+    .all-btn { width: 100%; min-height: 50px; border: 1.5px solid var(--line); border-radius: 14px; background: #fff; color: var(--ink); font: inherit; font-weight: 700; cursor: pointer; }
     .empty { text-align: center; color: var(--muted); padding: 40px 10px; }
     svg { width: 18px; height: 18px; }
   </style>
@@ -57,7 +58,7 @@
   </header>
   <main id="list"><p class="empty">טוען...</p></main>
   <script src="config.js"></script>
-  <script src="install-red.js?v=61"></script>
+  <script src="install-red.js?v=62"></script>
   <script>
   (function () {
     'use strict';
@@ -68,6 +69,7 @@
     var ymd = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
     var parse = function (s) { var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
     var day = parse(qs.get('d')) || new Date();
+    var only = qs.get('j') || ''; // קישור מהודעה של לקוח אחד
     var data = null;
     var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
     var R = window.ViRed;
@@ -104,6 +106,7 @@
       if (!token) { list.innerHTML = '<p class="empty">הקישור לא שלם. בקש מבני לשלוח שוב את הלו״ז.</p>'; return; }
       if (data === false) { list.innerHTML = '<p class="empty">הקישור לא תקף. בקש מבני לשלוח שוב את הלו״ז.</p>'; return; }
       var ts = tasks(), rails = (data && data.rails || []).filter(function (r) { return r.len || r.who; }).sort(function (a, b) { return (+a.order || 0) - (+b.order || 0); });
+      var mine = only ? ts.filter(function (t) { return t.id === only; }) : [], one = mine.length > 0; if (one) { ts = mine; rails = []; }
       var all = ts.length + rails.filter(function (r) { return r.len || r.who; }).length;
       var done = ts.filter(function (t) { return t.done; }).length + rails.filter(function (r) { return (r.len || r.who) && r.done; }).length;
       document.getElementById('bar').style.width = all ? Math.round(done / all * 100) + '%' : '0';
@@ -124,6 +127,7 @@
           [j.phone, j.phone2].filter(Boolean).map(function (p) { return '<a href="tel:' + esc(String(p).replace(/[^\d+]/g, '')) + '">' + ico.phone + esc(p) + '</a>'; }).join('') + '</div>' +
           '<button class="done-btn" data-id="' + esc(j.id) + '" data-done="' + (j.done ? 1 : 0) + '">' + (j.done ? '✓ בוצע' : 'סיימתי ✓') + '</button></section>';
       }).join('');
+      if (one) html = html.replace(/<h2>[^<]*<\/h2>/, '') + '<button class="all-btn" id="all">כל המשימות של היום</button>';
       if (!ts.length && !rails.length) html = '<p class="empty">אין משימות ליום הזה.</p>';
       list.innerHTML = html;
     }
@@ -134,6 +138,7 @@
         .catch(function () { document.getElementById('list').innerHTML = '<p class="empty">אין חיבור לאינטרנט. נסה שוב בעוד רגע.</p>'; });
     }
     function move(step) {
+      only = '';
       do { day.setDate(day.getDate() + step); } while (day.getDay() === 6);
       history.replaceState(null, '', '?t=' + encodeURIComponent(token) + '&d=' + ymd(day));
       data = null; document.getElementById('list').innerHTML = '<p class="empty">טוען...</p>'; load();
@@ -141,6 +146,7 @@
     document.getElementById('prev').onclick = function () { move(-1); };
     document.getElementById('next').onclick = function () { move(1); };
     document.getElementById('list').addEventListener('click', function (e) {
+      if (e.target.id === 'all') { only = ''; history.replaceState(null, '', '?t=' + encodeURIComponent(token) + '&d=' + ymd(day)); draw(); window.scrollTo(0, 0); return; }
       var el = e.target.closest('[data-id]');
       if (!el || el.dataset.busy) return;
       var to = el.dataset.done !== '1';

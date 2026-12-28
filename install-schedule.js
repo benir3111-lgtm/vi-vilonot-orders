@@ -51,6 +51,12 @@
   const cleanGroup = v => (/chat\.whatsapp\.com\/(?:invite\/)?([A-Za-z0-9]{10,})/.exec(String(v || '')) || [])[1] || '';
   const groupLink = () => { const c = cleanGroup(installer().group); return c ? 'https://chat.whatsapp.com/' + c : ''; };
   let grpEdit = false;
+  // מוגדר כאן למעלה, כי המסך עשוי להצטייר מיד כשהוא נרשם (חזרה לאפליקציה כשהלו"ז פתוח)
+  const SENT = 'vi-lz-sent';
+  let sendTo = 'i';
+  const sentAll = () => { try { return JSON.parse(localStorage.getItem(SENT)) || {}; } catch (_) { return {}; } };
+  const mark = t => { let n = 0; for (let i = 0; i < t.length; i++) n = (n * 31 + t.charCodeAt(i)) | 0; return n; }; // אם הלקוח שונה אחרי השליחה, הוא חוזר להיות "לא נשלח"
+  const wasSent = (day, to, p) => ((sentAll()[day] || {})[to] || {})[p.id] === mark(p.text);
   // העתקה מיידית, לפני שוואטסאפ נפתח והאפליקציה עוברת לרקע
   function copyNow(text) {
     const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0';
@@ -158,12 +164,15 @@
         ${list.length || railsOf(day).length ? `<section class="card set lz-send">
           <h3>שליחת הלו״ז</h3>
           <div class="f"><label for="lz-ph">הטלפון של המתקין</label><input id="lz-ph" type="tel" inputmode="tel" data-lz-phone value="${esc(inst.phone || '')}" placeholder="05X-XXXXXXX"></div>
-          ${window.ViRed ? `<button type="button" class="btn btn--primary" style="width:100%" data-lz-pic="${esc(day)}">${h.icon('chat')}שליחה כתמונה, עם הצבעים</button>
+          <div data-lz-steps="${esc(day)}">${stepsHtml(day)}</div>
+          ${groupLink() ? `<p class="muted" style="margin:8px 0 0;font-size:15px"><button type="button" data-lz-grpedit style="border:0;background:none;padding:6px;font:inherit;font-weight:700;color:var(--accent);text-decoration:underline;cursor:pointer">החלפת הקישור</button></p>` : ''}
+          ${groupLink() && !grpEdit ? '' : `<div class="f" style="margin:12px 0 0"><label for="lz-grp">הקישור לקבוצה (מדביקים פעם אחת)</label><input id="lz-grp" type="url" dir="ltr" data-lz-grplink value="${esc(groupLink())}" placeholder="https://chat.whatsapp.com/..."></div>`}
+          <details style="margin-top:14px"><summary style="font-weight:700;cursor:pointer;padding:8px 0">לשלוח את כל היום בהודעה אחת</summary><div style="padding-top:8px">
+          ${window.ViRed ? `<button type="button" class="btn btn--ghost" style="width:100%" data-lz-pic="${esc(day)}">${h.icon('chat')}שליחה כתמונה, עם הצבעים</button>
           <p class="muted" style="margin:8px 0 14px;font-size:15px">נפתחת רשימה: בוחרים וואטסאפ, ואז את המתקין או את הקבוצה. בהודעת טקסט וואטסאפ לא מציג צבעים, אז שם יש עיגול אדום או ירוק ליד המילים.</p>` : ''}
           <button type="button" class="btn btn--ghost" style="width:100%" data-lz-send="${esc(day)}">${h.icon('chat')}הודעת טקסט למתקין</button>
           <button type="button" class="btn btn--ghost" style="width:100%;margin-top:10px" data-lz-group="${esc(day)}">${h.icon('users')}הודעת טקסט לקבוצת הוילונות</button>
-          ${groupLink() ? `<p class="muted" style="margin:8px 0 0;font-size:15px">לקבוצה: ההודעה מועתקת והקבוצה נפתחת. לחיצה ארוכה בשורת ההודעה, "הדבקה", ושולחים. <button type="button" data-lz-grpedit style="border:0;background:none;padding:6px;font:inherit;font-weight:700;color:var(--accent);text-decoration:underline;cursor:pointer">החלפת הקישור</button></p>` : ''}
-          ${groupLink() && !grpEdit ? '' : `<div class="f" style="margin:12px 0 0"><label for="lz-grp">הקישור לקבוצה (מדביקים פעם אחת)</label><input id="lz-grp" type="url" dir="ltr" data-lz-grplink value="${esc(groupLink())}" placeholder="https://chat.whatsapp.com/..."></div>`}
+          </div></details>
         </section>` : ''}
 
         ${later.length ? `<section class="section" style="margin-inline:-16px"><div class="section__head"><h2>בהמשך</h2></div><div class="list">${later.map(x => `<a class="item" href="#/x/install?d=${ymd(x.d)}"><span class="item__main"><b>${esc(dayLabel(x.d))}</b><small>${esc(hebDate(x.d))}</small></span><span class="item__end"><small>${x.n} משימות</small></span></a>`).join('')}</div></section>` : ''}
@@ -266,28 +275,70 @@
   }
 
   // ---------- הודעת הוואטסאפ למתקין ----------
+  function jobLines(j, n) {
+    const L = [`🔴 *${n ? n + '. ' : ''}${j.name || 'משימה'}*${j.time ? ` · ${j.time}` : ''}`];
+    if (where(j)) L.push(where(j));
+    if (j.phone) L.push(`טלפון: ${j.phone}`);
+    if (j.phone2) L.push(`טלפון נוסף: ${j.phone2}`);
+    if (j.task) L.push(RED.wa(RED.task(j.task, j.kind === 'order')));
+    if (place(j)) L.push(`ניווט: https://waze.com/ul?q=${encodeURIComponent(place(j))}&navigate=yes`);
+    return L;
+  }
   function message(day) {
     const d = parseYmd(day);
     const list = jobsOf(day).filter(j => !j.done);
     const L = [`*לו״ז ל${dayLabel(d).replace(/^היום · |^מחר · /, '')}*`];
-    list.forEach((j, i) => {
-      L.push('');
-      L.push(`🔴 *${i + 1}. ${j.name || 'משימה'}*${j.time ? ` · ${j.time}` : ''}`);
-      if (where(j)) L.push(where(j));
-      if (j.phone) L.push(`טלפון: ${j.phone}`);
-      if (j.phone2) L.push(`טלפון נוסף: ${j.phone2}`);
-      if (j.task) L.push(RED.wa(RED.task(j.task, j.kind === 'order')));
-      if (place(j)) L.push(`ניווט: https://waze.com/ul?q=${encodeURIComponent(place(j))}&navigate=yes`);
-    });
-    const rs = railsOf(day).filter(r => r.len || r.who);
-    if (rs.length) {
-      L.push(''); L.push('*מסילות להכין:*');
-      rs.forEach(r => L.push(`• ${[r.who, r.len ? `${r.len} מטר` : 'חסר אורך'].filter(Boolean).join(' · ')}`));
-    }
+    list.forEach((j, i) => L.push('', ...jobLines(j, i + 1)));
+    const rl = railLines(day); if (rl.length) L.push('', ...rl);
     const link = installerLink(day);
     if (link) { L.push(''); L.push('*כשמסיימים משימה, מסמנים וי כאן:*'); L.push(link); }
     return L.join('\n');
   }
+
+  function railLines(day) {
+    const rs = railsOf(day).filter(r => r.len || r.who);
+    return rs.length ? ['*מסילות להכין:*', ...rs.map(r => `• ${[r.who, r.len ? `${r.len} מטר` : 'חסר אורך'].filter(Boolean).join(' · ')}`)] : [];
+  }
+
+  // ---------- הודעה נפרדת לכל לקוח, כדי שאפשר יהיה לסמן וי על כל אחד ----------
+  // וואטסאפ פותח הודעה מוכנה אחת בכל פעם, לכן יש כפתור לכל לקוח והבא בתור מודגש
+  function parts(day) {
+    const all = jobsOf(day), title = `לו״ז ל${dayLabel(parseYmd(day)).replace(/^היום · |^מחר · /, '')}`, link = installerLink(day);
+    const out = all.map((j, i) => ({ id: j.id, done: j.done, label: j.name || 'משימה', html: `${i + 1}. ${j.name ? RED.html(RED.name(j.name), esc) : 'משימה'}`,
+      text: [`${title} · ${i + 1} מתוך ${all.length}`, '', ...jobLines(j), ...(link ? ['', 'סיימתם? מסמנים וי כאן:', `${link}&j=${encodeURIComponent(j.orderId || j.id)}`] : [])].join('\n') })).filter(x => !x.done);
+    const rl = railLines(day);
+    if (rl.length) out.push({ id: 'rails', label: 'מסילות להכין', html: 'מסילות להכין', text: [title, '', ...rl, ...(link ? ['', 'מסמנים וי כאן:', link] : [])].join('\n') });
+    return out;
+  }
+  function setSent(day, to, p) {
+    const all = sentAll(), today = ymd(new Date()), keep = {};
+    Object.keys(all).forEach(k => { if (k >= today || k === day) keep[k] = all[k]; });
+    const d = keep[day] || (keep[day] = {}); (d[to] || (d[to] = {}))[p.id] = mark(p.text);
+    try { localStorage.setItem(SENT, JSON.stringify(keep)); } catch (_) {}
+  }
+  function stepsHtml(day) {
+    const ps = parts(day), next = ps.find(p => !wasSent(day, sendTo, p)), n = ps.filter(p => wasSent(day, sendTo, p)).length;
+    return `<style>.lz-to{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 10px}.lz-to button{min-height:46px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font:inherit;font-weight:700;cursor:pointer}.lz-to button[aria-pressed=true]{background:var(--text);color:var(--surface);border-color:transparent}
+      .lz-st{display:grid;grid-template-columns:minmax(0,1fr) 104px;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}.lz-st>span{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:16px}.lz-st .red{color:#D11A2A;font-weight:800}.lz-st .btn{min-width:0;padding-inline:6px}.lz-st.ok .btn{color:var(--c-green)}</style>
+      <div class="lz-to" role="group" aria-label="למי שולחים"><button type="button" data-lz-to="i" aria-pressed="${sendTo === 'i'}">למתקין</button><button type="button" data-lz-to="g" aria-pressed="${sendTo === 'g'}">לקבוצה</button></div>
+      <p class="muted" style="margin:0 0 8px;font-size:15px">${n ? `<b>נשלחו ${n} מתוך ${ps.length}.</b> ` : ''}${n === ps.length ? 'הכול נשלח.' : sendTo === 'g' && groupLink() ? 'כל לחיצה מעתיקה הודעה אחת ופותחת את הקבוצה: הדבקה, שליחה, וחוזרים לכאן ללקוח הבא.' : 'כל לחיצה פותחת הודעה של לקוח אחד: שולחים, וחוזרים לכאן ללקוח הבא.'}</p>
+      ${ps.map(p => { const ok = wasSent(day, sendTo, p); return `<div class="lz-st ${ok ? 'ok' : ''}"><span>${p.html}</span><button type="button" class="btn ${p === next ? 'btn--primary' : 'btn--ghost'} btn--sm" data-lz-one="${esc(p.id)}" aria-label="${ok ? 'שליחה שוב' : 'שליחה'}: ${esc(p.label)}">${ok ? h.icon('check') + 'שוב' : 'שליחה'}</button></div>`; }).join('')}`;
+  }
+  document.addEventListener('click', e => {
+    const box = e.target.closest('[data-lz-steps]'); if (!box) return;
+    const day = box.dataset.lzSteps, to = e.target.closest('[data-lz-to]'), one = e.target.closest('[data-lz-one]');
+    if (to) { sendTo = to.dataset.lzTo; box.innerHTML = stepsHtml(day); return; }
+    if (!one) return;
+    flushRails(day);
+    const p = parts(day).find(x => x.id === one.dataset.lzOne); if (!p) return;
+    const ph = document.querySelector('[data-lz-phone]'), phone = ph ? ph.value.trim() : installer().phone || '';
+    const enc = encodeURIComponent(p.text);
+    let url = sendTo === 'g' ? `https://wa.me/?text=${enc}` : `https://wa.me/${waNum(phone)}?text=${enc}`;
+    if (sendTo === 'g' && groupLink()) { copyNow(p.text); url = groupLink(); h.toast('ההודעה הועתקה. בקבוצה: הדבקה ושליחה'); }
+    window.open(url, '_blank', 'noopener');
+    setSent(day, sendTo, p); box.innerHTML = stepsHtml(day);
+    if (sendTo === 'i' && phone && phone !== installer().phone) h.save(SET, { ...(installer().id ? installer() : { id: uuid() }), phone }).catch(() => {});
+  });
 
   // ---------- הלו"ז כתמונה: בוואטסאפ אין צבע לטקסט, ובתמונה האדום הוא אדום ----------
   const canShare = () => { try { return Boolean(navigator.canShare && navigator.canShare({ files: [new File([''], 'a.png', { type: 'image/png' })] })); } catch (_) { return false; } };
@@ -312,6 +363,7 @@
   // לפקודות בדיבור: מה יישלח למתקין ביום הזה, ולאיזה מספר
   window.ViInstall = {
     has: day => jobsOf(day).some(j => !j.done) || railsOf(day).some(r => r.len || r.who),
+    steps: (day, to) => { if (to) sendTo = to; return `<div data-lz-steps="${esc(day)}">${stepsHtml(day)}</div>`; },
     message, phone: () => installer().phone || '',
     // וואטסאפ לא מאפשר לפתוח קבוצה מסוימת עם טקסט, אז נפתחת רשימת הצ'אטים עם ההודעה המוכנה
     groupLink, groupUrl: day => groupLink() || `https://wa.me/?text=${encodeURIComponent(message(day))}`,

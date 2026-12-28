@@ -1,6 +1,6 @@
 // שומר את קבצי המערכת בטלפון, כדי שהיא תיפתח מהר גם עם קליטה חלשה.
 // הנתונים עצמם תמיד מגיעים מהענן.
-const CACHE = 'vi-orders-v61';
+const CACHE = 'vi-orders-v62';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'blueprint.js', 'config.js', 'custom.js', 'pin-lock.js', 'quote-pdf.js', 'customer-picker.js', 'signature.js', 'push.js', 'fadi-pad.js', 'install-red.js', 'install-schedule.js', 'sheet-sync.js', 'sheet-script.txt', 'trash.js', 'voice-parse.js', 'voice.js', 'assets/logo.png', 'import-data.js', 'import-loader.js', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => {
