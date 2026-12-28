@@ -287,10 +287,8 @@
   function jobLines(j, n) {
     const L = [`🔴 *${n ? n + '. ' : ''}${j.name || 'משימה'}*${j.time ? ` · ${j.time}` : ''}`];
     if (where(j)) L.push(where(j));
-    if (j.phone) L.push(`טלפון: ${j.phone}`);
-    if (j.phone2) L.push(`טלפון נוסף: ${j.phone2}`);
+    const ph = [j.phone, j.phone2].filter(Boolean); if (ph.length) L.push(ph.join(' · '));
     if (j.task) L.push(RED.wa(RED.task(j.task, j.kind === 'order')));
-    if (nav(j)) L.push(`ניווט: https://waze.com/ul?q=${encodeURIComponent(nav(j))}&navigate=yes`);
     return L;
   }
   function message(day) {
@@ -299,17 +297,16 @@
     const L = [`*לו״ז ל${dayLabel(d).replace(/^היום · |^מחר · /, '')}*`];
     list.forEach((j, i) => L.push('', ...jobLines(j, i + 1)));
     const rl = railLines(day); if (rl.length) L.push('', ...rl);
-    const mp = mapLines(day); if (mp.length) L.push('', ...mp);
-    const link = installerLink(day);
-    if (link) { L.push(''); L.push('*כשמסיימים משימה, מסמנים וי כאן:*'); L.push(link); }
+    const dl = dayLink(day); if (dl.length) L.push('', ...dl);
     return L.join('\n');
   }
 
-  // כל המסלול בקישור אחד. בלי נקודת יציאה, כדי שגוגל יתחיל מהמקום שבו המתקין נמצא
-  function mapLines(day) {
-    const R = window.ViRoute; if (!R || !R.ids(day)) return [];
-    const urls = R.mapsUrls(jobsOf(day).map(nav).filter(Boolean)), n = jobsOf(day).filter(nav).length;
-    return n > 1 ? ['*המסלול בגוגל מאפ, לפי הסדר:*', ...urls] : [];
+  // קישור אחד לכל היום: דף המתקין, ובו המסלול בגוגל מאפ, ניווט לכל לקוח וסימון וי.
+  // בלי דף מתקין שולחים את המסלול עצמו, בלי נקודת יציאה, כדי שגוגל יתחיל מהמקום שבו המתקין נמצא
+  function dayLink(day) {
+    const link = installerLink(day); if (link) return ['מסלול, ניווט וסימון וי:', link];
+    const R = window.ViRoute, to = jobsOf(day).map(nav).filter(Boolean);
+    return R && R.ids(day) && to.length > 1 ? ['המסלול בגוגל מאפ:', ...R.mapsUrls(to)] : [];
   }
   function railLines(day) {
     const rs = railsOf(day).filter(r => r.len || r.who);
@@ -319,13 +316,11 @@
   // ---------- הודעה נפרדת לכל לקוח, כדי שאפשר יהיה לסמן וי על כל אחד ----------
   // וואטסאפ פותח הודעה מוכנה אחת בכל פעם, לכן יש כפתור לכל לקוח והבא בתור מודגש
   function parts(day) {
-    const all = jobsOf(day), title = `לו״ז ל${dayLabel(parseYmd(day)).replace(/^היום · |^מחר · /, '')}`, link = installerLink(day);
-    const out = all.map((j, i) => ({ id: j.id, done: j.done, label: j.name || 'משימה', html: `${i + 1}. ${j.name ? RED.html(RED.name(j.name), esc) : 'משימה'}`,
-      text: [`${title} · ${i + 1} מתוך ${all.length}`, '', ...jobLines(j), ...(link ? ['', 'סיימתם? מסמנים וי כאן:', `${link}&j=${encodeURIComponent(j.orderId || j.id)}`] : [])].join('\n') })).filter(x => !x.done);
-    const mp = mapLines(day);
-    if (mp.length && out.length > 1) out.unshift({ id: 'route', label: 'המסלול בגוגל מאפ', html: 'המסלול בגוגל מאפ', text: [title, '', ...all.map((j, i) => `${i + 1}. ${nav(j) || j.name || 'משימה'}`), '', ...mp].join('\n') });
-    const rl = railLines(day);
-    if (rl.length) out.push({ id: 'rails', label: 'מסילות להכין', html: 'מסילות להכין', text: [title, '', ...rl, ...(link ? ['', 'מסמנים וי כאן:', link] : [])].join('\n') });
+    // כל משפחה נטו: שם, כתובת, טלפון ומה עושים. הקישור לכל היום נשלח פעם אחת, בהודעה משלו
+    const all = jobsOf(day), dl = dayLink(day), rl = railLines(day);
+    const out = all.map((j, i) => ({ id: j.id, done: j.done, label: j.name || 'משימה', html: `${i + 1}. ${j.name ? RED.html(RED.name(j.name), esc) : 'משימה'}`, text: jobLines(j).join('\n') })).filter(x => !x.done);
+    if (dl.length && out.length) out.unshift({ id: 'route', label: 'קישור למסלול ולסימון וי', html: 'קישור למסלול ולסימון וי', text: [`*לו״ז ל${dayLabel(parseYmd(day)).replace(/^היום · |^מחר · /, '')}*`, ...dl].join('\n') });
+    if (rl.length) out.push({ id: 'rails', label: 'מסילות להכין', html: 'מסילות להכין', text: rl.join('\n') });
     return out;
   }
   function setSent(day, to, p) {
