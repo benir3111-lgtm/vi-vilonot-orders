@@ -4,7 +4,7 @@
   const h = window.LazyApp && LazyApp.helpers, C = window.APP_CONFIG || {};
   if (!h || !h.saveSettings) return;
   let tpl = '';
-  const load = async () => { if (!tpl) { const r = await fetch('sheet-script.txt?v=62'); if (!r.ok) throw new Error('no script'); tpl = await r.text(); } return tpl; };
+  const load = async () => { if (!tpl) { const r = await fetch('sheet-script.txt?v=63'); if (!r.ok) throw new Error('no script'); tpl = await r.text(); } return tpl; };
   const status = () => (h.rows.sheet_sync || [])[0];
   function ago(at) { const m = Math.max(0, Math.round((Date.now() - new Date(at)) / 60000)); return m < 1 ? 'עכשיו' : m < 60 ? `לפני ${m} דקות` : m < 1440 ? `לפני ${Math.round(m / 60)} שעות` : `לפני ${Math.round(m / 1440)} ימים`; }
   async function code() {
@@ -30,7 +30,16 @@
           <li>גוגל מבקש אישור: בוחרים את החשבון שלך ומאשרים.</li>
         </ol>
         <button type="button" class="btn btn--primary btn--sm" data-sheet-copy>${h.icon('file')}העתקת הקוד</button>
-        <p class="muted" style="margin:10px 0 0">הקוד סודי, לא שולחים אותו לאף אחד.</p></details>`;
+        <p class="muted" style="margin:10px 0 0">הקוד סודי, לא שולחים אותו לאף אחד.</p></details>
+      <details><summary style="font-weight:700;cursor:pointer;padding:8px 0">מסלול לפי גוגל מאפ${h.settings.mapsUrl ? ' ✓' : ' (לא חובה)'}</summary>
+        <p class="muted">בלי זה המסלול מחושב לפי מפות חינמיות. עם זה גוגל עצמו מאתר את הכתובות ואת זמני הנסיעה. עושים אחרי החיבור שלמעלה, באותו חלון:</p>
+        <ol style="margin:8px 0 14px;padding-inline-start:22px;line-height:1.7">
+          <li>לוחצים Deploy (פריסה) ואז New deployment.</li>
+          <li>בגלגל השיניים בוחרים Web app.</li>
+          <li>ב-Execute as משאירים Me, וב-Who has access בוחרים Anyone.</li>
+          <li>לוחצים Deploy, מעתיקים את הקישור שמופיע (Web app URL) ומדביקים כאן.</li>
+        </ol>
+        <div class="f"><label for="vi-gmap">הקישור מגוגל</label><input id="vi-gmap" type="url" dir="ltr" data-gmap value="${h.esc(h.settings.mapsUrl || '')}" placeholder="https://script.google.com/macros/s/.../exec"></div></details>`;
   }
   const app = document.getElementById('app');
   new MutationObserver(() => {
@@ -41,6 +50,18 @@
     if (after) after.after(sec); else root.append(sec);
     paint(sec); load().catch(() => {});
   }).observe(app, { childList: true, subtree: true });
+  app.addEventListener('change', async e => {
+    const g = e.target.closest('[data-gmap]'); if (!g || !window.ViRoute) return;
+    const u = g.value.trim(), old = h.settings.mapsUrl || '';
+    if (u && !ViRoute.googleUrl.test(u)) { h.toast('זה לא הקישור הנכון. הוא מתחיל ב-script.google.com ונגמר ב-exec'); return; }
+    if (u && !h.settings.sheetToken) { h.toast('קודם מחברים את הגיליון: "העתקת הקוד"'); return; }
+    try {
+      await h.saveSettings({ mapsUrl: u }); if (!u) { h.toast('החיבור לגוגל מאפ הוסר'); return; }
+      h.toast('בודק את החיבור לגוגל…');
+      if (!await ViRoute.test().catch(() => false)) { await h.saveSettings({ mapsUrl: old === u ? '' : old }); h.toast('גוגל לא ענה. בודקים שנבחר Anyone ושהודבק הקוד החדש'); return; }
+      h.toast('מחובר. המסלול יחושב לפי גוגל מאפ');
+    } catch (_) { h.toast('לא נשמר. בודקים את הקליטה ומנסים שוב'); }
+  });
   app.addEventListener('click', async e => {
     const b = e.target.closest('[data-sheet-copy]'); if (!b) return;
     b.disabled = true;

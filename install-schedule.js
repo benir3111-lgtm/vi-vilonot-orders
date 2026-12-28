@@ -76,6 +76,12 @@
 
   // כל המשימות של יום: משימות שמילאת + התקנות מההזמנות שנקבעו לאותו יום
   function jobsOf(day) {
+    const R = window.ViRoute, list = baseJobs(day); if (!R) return list;
+    const P = R.places(list); list.forEach(j => { j.nav = P[j.id].text; });
+    return R.sort(list, R.ids(day), j => j.orderId || j.id);
+  }
+  // לפי שעה ולפי סדר ההכנסה. הסידור לפי המסלול נעשה מעל זה
+  function baseJobs(day) {
     const manual = rows(JOBS).filter(j => j.date === day).map(j => ({ ...j, kind: 'job' }));
     const fromOrders = rows('orders').filter(o => o.status !== 'לא רלוונטי' && o.install && ymd(new Date(o.install)) === day).map(o => {
       const c = custOf(o);
@@ -85,11 +91,12 @@
     return fromOrders.concat(manual).sort((a, b) => (a.time || '99').localeCompare(b.time || '99') || (a.order || 0) - (b.order || 0));
   }
   const place = j => [j.address, j.city].filter(Boolean).join(', ');
+  const nav = j => j.nav || place(j); // גם כשהכתובת כתובה בשורת השם
   const where = j => [place(j), j.floor && `קומה ${j.floor}`, j.apt && `דירה ${j.apt}`].filter(Boolean).join(' · ');
 
   // ---------- המסך ----------
   let editing = null; // מזהה משימה בעריכה, או 'new'
-  LazyApp.view('install', params => {
+  const screen = params => {
     const today = startOfDay(new Date());
     // בשבת לא עובדים: אם היום שבת, מתחילים מיום ראשון
     const firstWork = new Date(today); if (firstWork.getDay() === 6) firstWork.setDate(firstWork.getDate() + 1);
@@ -157,6 +164,8 @@
 
         ${railsCard(day, list)}
 
+        ${window.ViRoute && list.length > 1 ? ViRoute.card(day) : ''}
+
         ${list.length ? list.map((j, i) => editing === j.id && j.kind === 'job' ? formCard(j, day) : jobCard(j, i, colorOf)).join('') : `<div class="empty" style="margin:16px 0"><b>אין עדיין משימות ל${esc(dayLabel(dayD, true) === 'היום' ? 'היום' : 'יום הזה')}</b>מוסיפים משימה, וגם התקנות מההזמנות של היום הזה מופיעות כאן לבד.</div>`}
 
         ${editing === 'new' ? formCard({}, day) : `<button type="button" class="btn btn--ghost" style="width:100%;margin-top:14px" data-lz-new>${h.icon('plus')}התקנות היום</button>`}
@@ -183,7 +192,7 @@
             <span class="item__end"><span class="status" style="--c:var(--c-${colorOf(o.status)})">${esc(o.status)}</span><small>לקבוע תאריך</small></span></a>`; }).join('')}</div></section>` : ''}
       </div>
       <div style="height:120px"></div>`;
-  });
+  };
 
   function railsCard(day, list) {
     const rs = railsOf(day);
@@ -204,7 +213,7 @@
   }
 
   function jobCard(j, i, colorOf) {
-    const pl = place(j);
+    const pl = nav(j);
     return `<section class="card set job ${j.done ? 'done' : ''}">
       <div class="job__head"><span class="job__n">${i + 1}</span>
         <div class="job__body">
@@ -281,7 +290,7 @@
     if (j.phone) L.push(`טלפון: ${j.phone}`);
     if (j.phone2) L.push(`טלפון נוסף: ${j.phone2}`);
     if (j.task) L.push(RED.wa(RED.task(j.task, j.kind === 'order')));
-    if (place(j)) L.push(`ניווט: https://waze.com/ul?q=${encodeURIComponent(place(j))}&navigate=yes`);
+    if (nav(j)) L.push(`ניווט: https://waze.com/ul?q=${encodeURIComponent(nav(j))}&navigate=yes`);
     return L;
   }
   function message(day) {
@@ -290,11 +299,18 @@
     const L = [`*לו״ז ל${dayLabel(d).replace(/^היום · |^מחר · /, '')}*`];
     list.forEach((j, i) => L.push('', ...jobLines(j, i + 1)));
     const rl = railLines(day); if (rl.length) L.push('', ...rl);
+    const mp = mapLines(day); if (mp.length) L.push('', ...mp);
     const link = installerLink(day);
     if (link) { L.push(''); L.push('*כשמסיימים משימה, מסמנים וי כאן:*'); L.push(link); }
     return L.join('\n');
   }
 
+  // כל המסלול בקישור אחד. בלי נקודת יציאה, כדי שגוגל יתחיל מהמקום שבו המתקין נמצא
+  function mapLines(day) {
+    const R = window.ViRoute; if (!R || !R.ids(day)) return [];
+    const urls = R.mapsUrls(jobsOf(day).map(nav).filter(Boolean)), n = jobsOf(day).filter(nav).length;
+    return n > 1 ? ['*המסלול בגוגל מאפ, לפי הסדר:*', ...urls] : [];
+  }
   function railLines(day) {
     const rs = railsOf(day).filter(r => r.len || r.who);
     return rs.length ? ['*מסילות להכין:*', ...rs.map(r => `• ${[r.who, r.len ? `${r.len} מטר` : 'חסר אורך'].filter(Boolean).join(' · ')}`)] : [];
@@ -306,6 +322,8 @@
     const all = jobsOf(day), title = `לו״ז ל${dayLabel(parseYmd(day)).replace(/^היום · |^מחר · /, '')}`, link = installerLink(day);
     const out = all.map((j, i) => ({ id: j.id, done: j.done, label: j.name || 'משימה', html: `${i + 1}. ${j.name ? RED.html(RED.name(j.name), esc) : 'משימה'}`,
       text: [`${title} · ${i + 1} מתוך ${all.length}`, '', ...jobLines(j), ...(link ? ['', 'סיימתם? מסמנים וי כאן:', `${link}&j=${encodeURIComponent(j.orderId || j.id)}`] : [])].join('\n') })).filter(x => !x.done);
+    const mp = mapLines(day);
+    if (mp.length && out.length > 1) out.unshift({ id: 'route', label: 'המסלול בגוגל מאפ', html: 'המסלול בגוגל מאפ', text: [title, '', ...all.map((j, i) => `${i + 1}. ${nav(j) || j.name || 'משימה'}`), '', ...mp].join('\n') });
     const rl = railLines(day);
     if (rl.length) out.push({ id: 'rails', label: 'מסילות להכין', html: 'מסילות להכין', text: [title, '', ...rl, ...(link ? ['', 'מסמנים וי כאן:', link] : [])].join('\n') });
     return out;
@@ -362,6 +380,10 @@
 
   // לפקודות בדיבור: מה יישלח למתקין ביום הזה, ולאיזה מספר
   window.ViInstall = {
+    // לסידור המסלול (route.js)
+    base: baseJobs, installer, editing: () => Boolean(editing),
+    saveInstaller: patch => h.save(SET, { ...(installer().id ? installer() : { id: uuid() }), ...patch }),
+    anySent: day => Object.values(sentAll()[day] || {}).some(x => Object.keys(x).length),
     has: day => jobsOf(day).some(j => !j.done) || railsOf(day).some(r => r.len || r.who),
     steps: (day, to) => { if (to) sendTo = to; return `<div data-lz-steps="${esc(day)}">${stepsHtml(day)}</div>`; },
     message, phone: () => installer().phone || '',
@@ -466,6 +488,7 @@
       try {
         if (old) await h.save(JOBS, { ...old, ...list[0] });
         else { const base = Date.now(); for (let n = 0; n < list.length; n++) await h.save(JOBS, { id: uuid(), date: sv.dataset.lzSave, done: false, order: base + n, ...list[n] }); }
+        if (window.ViRoute) ViRoute.fresh = sv.dataset.lzSave;
         editing = null; h.render(); h.toast(list.length > 1 ? `${list.length} התקנות נשמרו` : 'המשימה נשמרה');
       } catch (err) { h.toast(err.message || 'השמירה נכשלה'); sv.disabled = false; }
       return;
@@ -484,4 +507,6 @@
       if (phone && phone !== installer().phone) { try { await h.save(SET, { ...(installer().id ? installer() : { id: uuid() }), phone }); } catch (_) {} }
     }
   });
+  // נרשם בסוף, כי המסך מצטייר מיד כשהוא נרשם (חזרה לאפליקציה כשהלו"ז פתוח)
+  LazyApp.view('install', screen);
 })();

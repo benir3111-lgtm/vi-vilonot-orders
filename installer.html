@@ -58,7 +58,8 @@
   </header>
   <main id="list"><p class="empty">טוען...</p></main>
   <script src="config.js"></script>
-  <script src="install-red.js?v=62"></script>
+  <script src="install-red.js?v=63"></script>
+  <script src="route.js?v=63"></script>
   <script>
   (function () {
     'use strict';
@@ -87,7 +88,7 @@
     }
     var timeOf = function (v) { var m = /T(\d\d:\d\d)/.exec(v || ''); return m ? m[1] : ''; };
     var where = function (j) { return [[j.address, j.city].filter(Boolean).join(', '), j.floor && 'קומה ' + j.floor, j.apt && 'דירה ' + j.apt].filter(Boolean).join(' · '); };
-    var place = function (j) { return [j.address, j.city].filter(Boolean).join(', '); };
+    var place = function (j) { return j.nav || [j.address, j.city].filter(Boolean).join(', '); };
 
     function tasks() {
       if (!data) return [];
@@ -95,7 +96,10 @@
         var sizes = String(o.sizes || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
         return { id: o.id, kind: 'order', name: o.name || 'לקוח', address: o.address, city: o.city, phone: o.phone, time: timeOf(o.install), done: o.done, task: ['התקנה' + (o.fabric && o.fabric !== 'אחר' ? ' ' + o.fabric : '')].concat(sizes).join('\n') };
       });
-      return orders.concat(data.jobs || []).sort(function (a, b) { return (a.time || '99').localeCompare(b.time || '99') || (+a.order || 0) - (+b.order || 0); });
+      var list = orders.concat(data.jobs || []).sort(function (a, b) { return (a.time || '99').localeCompare(b.time || '99') || (+a.order || 0) - (+b.order || 0); });
+      var V = window.ViRoute; if (!V) return list;
+      var P = V.places(list); list.forEach(function (j) { j.nav = P[j.id].text; });
+      return V.sort(list, data.route, function (j) { return j.id; }); // הסדר של המסלול הכי קצר
     }
 
     function draw() {
@@ -117,6 +121,8 @@
         }).join('') + '</div>';
       }
       if (ts.length) html += '<h2>משימות · ' + ts.filter(function (t) { return t.done; }).length + ' מתוך ' + ts.length + ' בוצעו</h2>';
+      var left = ts.filter(function (t) { return !t.done && place(t); }).map(place);
+      if (!one && left.length > 1 && window.ViRoute) html += ViRoute.mapsUrls(left).map(function (u, i, a) { return '<a class="all-btn" style="display:block;text-align:center;text-decoration:none;box-sizing:border-box;margin:0 0 12px" target="_blank" rel="noopener" href="' + esc(u) + '">כל המסלול בגוגל מאפ' + (a.length > 1 ? ', חלק ' + (i + 1) : '') + '</a>'; }).join('');
       html += ts.map(function (j, i) {
         var pl = place(j);
         return '<section class="card ' + (j.done ? 'done' : '') + '"><div class="head"><span class="n">' + (j.done ? '✓' : i + 1) + '</span><div class="body">' +

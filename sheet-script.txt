@@ -1,6 +1,7 @@
 /**
  * @OnlyCurrentDoc
  * וי וילונות: מעביר תשלומים מהאפליקציה לגיליון הזה, כל 5 דקות.
+ * וגם: מאתר כתובות וזמני נסיעה בגוגל מאפ לסידור המסלול של ההתקנות.
  * נוגע רק בעמודה "שולם". לא מוחק שורות, ולא מוריד סכום שרשמת בעצמך.
  * להפעלה: בוחרים למעלה "connect" ולוחצים "הפעלה".
  */
@@ -12,6 +13,31 @@ function connect() {
   viSync();
   viSync(); // הפעם השנייה מדווחת לאפליקציה שהחיבור עובד
   ScriptApp.newTrigger('viSync').timeBased().everyMinutes(5).create();
+}
+
+// פניות מהאפליקציה לגוגל מאפ. עובד רק אחרי פריסה כאפליקציית אינטרנט, ורק עם הקוד הסודי
+function doPost(e) {
+  var out;
+  try {
+    var q = JSON.parse(e.postData.contents);
+    if (q.token !== VI_TOKEN) throw new Error('token');
+    if (q.op === 'geo') out = { ok: true, list: q.list.slice(0, 40).map(viGeo) };
+    else if (q.op === 'legs') out = { ok: true, list: q.legs.slice(0, 60).map(function (l) { return viLeg(l, q.when); }) };
+    else throw new Error('op');
+  } catch (err) { out = { ok: false, error: String(err.message || err) }; }
+  return ContentService.createTextOutput(JSON.stringify(out)).setMimeType(ContentService.MimeType.JSON);
+}
+function viGeo(text) {
+  var r = Maps.newGeocoder().setLanguage('iw').setRegion('il').geocode(String(text)), x = r && r.results && r.results[0];
+  if (!x) return null;
+  var t = x.geometry.location_type, g = x.geometry.location, city = /locality|administrative/.test((x.types || []).join());
+  return { a: g.lat, b: g.lng, t: x.formatted_address, l: city ? 'city' : t === 'ROOFTOP' || t === 'RANGE_INTERPOLATED' ? 'house' : 'street' };
+}
+function viLeg(l, when) {
+  var f = Maps.newDirectionFinder().setOrigin(l[0], l[1]).setDestination(l[2], l[3]).setMode(Maps.DirectionFinder.Mode.DRIVING);
+  if (when > Date.now()) f.setDepart(new Date(when));
+  var r = f.getDirections(), g = r && r.routes && r.routes[0] && r.routes[0].legs[0];
+  return g ? { m: (g.duration_in_traffic || g.duration).value / 60, k: g.distance.value / 1000 } : null;
 }
 
 function viSync() {
