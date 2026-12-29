@@ -79,7 +79,6 @@
     railDraw = setTimeout(() => {
       if (!onLz() || !document.querySelector('.rails')) return;
       const el = document.activeElement, box = el && el.closest('[data-rail]'), y = window.scrollY;
-      if (el && el.closest('[data-part],[data-po]')) { redrawRails(day); return; } // ממתינים שיסיים להקליד אביזר
       if (el && el.closest('[data-lz-form]')) return; // באמצע מילוי טופס לא נוגעים במסך
       flushRails(day);
       const at = box && el.dataset.r && [box.dataset.rail, el.dataset.r, el.selectionStart];
@@ -223,7 +222,6 @@
         </div>
 
         ${railsCard(day, list)}
-        ${window.ViParts ? ViParts.card(day) : ''}
 
         ${window.ViRoute && list.length > 1 ? ViRoute.card(day) : ''}
 
@@ -469,7 +467,7 @@
     if (rin) {
       const rid = rin.closest('[data-rail]').dataset.rail;
       setRail(rid, railEdit(rin));
-      if (rin.dataset.r === 'who') runAuto(rid); else if (window.ViParts) ViParts.draw();
+      if (rin.dataset.r === 'who') runAuto(rid);
       return;
     }
     const gl = e.target.closest('[data-lz-grplink]');

@@ -61,10 +61,9 @@
     const low = stock != null && num(x.min) > 0 && have + coming < num(x.min);
     return { need, stock, have, coming, miss, low, order: stock == null ? 0 : Math.max(0, Math.ceil(need + num(x.min) - have - coming)) };
   }
-  const viewDay = () => { const el = document.querySelector('[data-rail-add]'); return el ? el.dataset.railAdd : ''; };
-  function infoHtml(x, day) {
+  function infoHtml(x) {
     const P = plan(x), L = [];
-    if (auto(x)) { const n = needOf(x, rails().filter(r => r.date === day)); L.push(`<span>למסילות של היום הזה: <b>${n}</b></span>`); if (P.need) L.push(`<span>לכל המסילות שעוד לא מוכנות: <b>${P.need}</b></span>`); }
+    if (auto(x)) { const n = needOf(x, rails().filter(r => r.date === today())); if (n) L.push(`<span>למסילות של היום: <b>${n}</b></span>`); L.push(`<span>לכל המסילות שעוד לא מוכנות: <b>${P.need}</b></span>`); }
     if (P.stock != null) L.push(`<span>במלאי: <b>${P.have}</b></span>`);
     if (P.coming) L.push(`<span>הוזמנו ועוד לא הגיעו: <b>${P.coming}</b> <button type="button" class="chip-btn" data-part-came>הגיעו</button></span>`);
     if (P.stock < 0) L.push('<span class="bad">לפי החישוב נוצלו יותר ממה שנספר. כדאי לספור מחדש</span>');
@@ -95,18 +94,19 @@
   }
   function drawOrders() {
     const el = document.querySelector('[data-part-orders]'); if (el) el.innerHTML = ordersHtml();
-    document.querySelectorAll('[data-part-info]').forEach(b => { const x = partOf(b); if (x) b.innerHTML = infoHtml(x, viewDay()); });
+    document.querySelectorAll('[data-part-info]').forEach(b => { const x = partOf(b); if (x) b.innerHTML = infoHtml(x); });
   }
   // התראה במסך הבית
   function homeHtml() {
     const bad = list().map(x => ({ x, P: plan(x) })).filter(o => o.P.miss || o.P.low);
-    return bad.length ? `<a class="card set" href="#/x/install" style="display:block;text-decoration:none;color:inherit"><b style="color:var(--c-red)">אביזרים שצריך להזמין</b><br>${bad.map(o => `${esc(nameOf(o.x))}: ${o.P.miss ? `חסרים ${o.P.miss}` : `נשארו ${o.P.have}`}`).join('<br>')}</a>` : '';
+    return bad.length ? `<a class="card set" href="#/x/parts" style="display:block;text-decoration:none;color:inherit"><b style="color:var(--c-red)">אביזרים שצריך להזמין</b><br>${bad.map(o => `${esc(nameOf(o.x))}: ${o.P.miss ? `חסרים ${o.P.miss}` : `נשארו ${o.P.have}`}`).join('<br>')}</a>` : '';
   }
 
-  function card(day) {
+  function screen() {
     const ps = list();
     const firms = [...new Set(ps.map(x => same(x.firm)).concat(rows('suppliers').map(x => same(x.name))).filter(Boolean))];
-    return `<style>
+    return `${h.top('אביזרים', 'אביזרים למסילות')}<style>
+        .parts{padding:14px 12px;margin:12px 0 0}.rail__rm{width:24px;height:40px;border:0;background:none;color:var(--muted);font-size:22px;cursor:pointer}
         .part{border:1.5px solid var(--line);border-radius:14px;padding:10px;margin:0 0 10px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 24px;gap:8px 6px;align-items:end}
         .part label,.part__q{min-width:0}.part label>span,.part__q>span,.po__ph span{display:block;font-size:14px;font-weight:700;color:var(--muted);margin:0 0 3px}
         .part input,.po input{width:100%;min-width:0;min-height:46px;padding:6px 10px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;font-size:16px}
@@ -119,15 +119,14 @@
         .po h4{display:flex;justify-content:space-between;gap:10px;margin:0 0 8px;font-size:17px}
         .po__line{display:flex;justify-content:space-between;gap:10px;padding:4px 0;font-size:16px}
         .po__ph{display:block;margin:10px 0}.po .btn{width:100%;margin:0 0 8px}
-      </style><section class="card set rails">
-      <h3>אביזרים למסילות</h3>
+      </style><section class="card set parts">
       ${ps.length ? ps.map(x => `<div class="part" data-part="${esc(x.id)}">
         <label><span>אביזר</span><input data-p="what" value="${esc(x.what || '')}" placeholder="גלגלים"></label>
         <label><span>מאיזו חברה</span><input data-p="firm" list="part-firms" value="${esc(x.firm || '')}" placeholder="שם החברה"></label>
         <button type="button" class="rail__rm" data-part-rm aria-label="מחיקת האביזר">×</button>
         <label><span>מחיר ליחידה (₪)</span><input data-p="price" inputmode="decimal" dir="ltr" value="${esc(x.price || '')}" placeholder="0"></label>
         <div class="part__q"><span>כמה להזמין</span><div class="part__qty"><button type="button" data-part-step="1" aria-label="עוד אחד">+</button><input data-p="qty" inputmode="decimal" dir="ltr" value="${esc(x.qty || '')}" placeholder="0" aria-label="כמה להזמין"><button type="button" data-part-step="-1" aria-label="אחד פחות">−</button></div></div>
-        <div class="part__info" data-part-info>${infoHtml(x, day)}</div>
+        <div class="part__info" data-part-info>${infoHtml(x)}</div>
         <details ${opened.has(x.id) ? 'open' : ''}><summary>מלאי וחישוב אוטומטי</summary><div class="part__set">
           <label><span>כמה לכל מטר</span><input data-p="perM" inputmode="decimal" dir="ltr" value="${esc(x.perM || '')}" placeholder="לגלגלים"></label>
           <label><span>כמה לכל מסילה</span><input data-p="perRail" inputmode="decimal" dir="ltr" value="${esc(x.perRail || '')}" placeholder="לסטופרים"></label>
@@ -143,14 +142,9 @@
 
   // ---------- פעולות ----------
   const app = document.getElementById('app');
-  const on = () => location.hash.startsWith('#/x/install');
+  const on = () => location.hash.startsWith('#/x/parts');
   const partOf = el => find(el.closest('[data-part]').dataset.part);
-  // ציור מחדש של כל המסך, בלי לאבד מסילות שבאמצע הקלדה
-  function redraw() {
-    const y = window.scrollY, add = document.querySelector('[data-rail-add]');
-    if (add && window.ViInstall && ViInstall.flush) ViInstall.flush(add.dataset.railAdd);
-    h.render(); window.scrollTo(0, y);
-  }
+  function redraw() { const y = window.scrollY; h.render(); window.scrollTo(0, y); }
   // שינוי ספירה או קצב משפיע גם על חישוב המלאי
   function patchOf(x, k, v) {
     if (k === 'stock') return v.trim() ? recount(x, num(v)) : { stock: '', stockAt: '' };
@@ -226,8 +220,10 @@
   });
 
   window.ViParts = {
-    card, groups, message, plan, homeHtml, draw: drawOrders,
+    groups, message, plan, homeHtml,
     // לפני שמסילה מוכנה נמחקת: מה שנוצל בה נשאר מחוץ למלאי
     freeze: () => list().filter(x => tracked(x) && auto(x)).forEach(x => { edit(x, freeze(x)); save(x.id); })
   };
+  // נרשם בסוף, כי המסך מצטייר מיד כשהוא נרשם
+  LazyApp.view('parts', screen);
 })();
