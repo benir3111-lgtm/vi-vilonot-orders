@@ -234,6 +234,51 @@
     return '';
   };
 
+  // ---------- ביקורים להצעת מחיר ----------
+  // "הצעת מחיר לכהן לוי ופרידמן מחר": כל משפחה נרשמת בנפרד, כי בלו״ז הזה כותבים רק שם משפחה
+  const QUOTE = / ו?[הלב]{0,2}(?:הצעת|הצעות)(?: ה?מחיר(?:ים)?)?(?= )/;
+  const VAV = /^(?:וסרמן|וסרמאן|וי?יס[א-ת]*|וי?יץ|וולף|ולף|ויזל|ויזניץ|וינ[א-ת]+|ויינ[א-ת]+|ורנר|וקסלר|וקנין|ועקנין|וקס|וקסמן|ורהפטיג|ורטהיימר|וידר|וידברג|ויטמן|ולדמן|ולנר|ויסמן|וגשל|ורדי|ושדי)$/;
+  const LAM = /^(?:לוי|לוין|לוינ[א-ת]+|לב|לביא|לנדא|לנדאו|לנדמן|לנג|לנגר|לרנר|ליבר|ליברמן|ליפשיץ|ליפשיצ|ליפמן|ליפקין|לייב[א-ת]+|ליב[א-ת]{2,}|ליכט[א-ת]*|לופו[א-ת]*|לסקר|לסרי|לזר|לחמן|לדרמן|לדרר|למברגר|לוריא|לוסטיג|לוק|לוגסי|להב|ליטמן|לינדר|לונדון|לאופר|לאו|ליס|לוטן)$/;
+  const JOINER = /^(?:בן|בר|בת|אבו|אבן|דה|הר|אל|משה|יוסף|יוסי|דוד|אברהם|יצחק|יעקב|חיים|שלמה|מאיר|שמעון|אהרן|אליהו|מרדכי|מנחם|ישראל|שרה|רבקה|רחל|לאה|רותי|רות|אסתר|מרים|חנה|יהודית|מיכל|מלכי|שרי|רחלי|שירה|נחמה|דבורה|ציפי|גיטי)$/;
+  const VFILL = /^(?:תוסיף|תוסיפי|תרשום|תרשמי|תכניס|תכניסי|תקבע|תקבעי|קבע|תכתוב|תשים|לי|לנו|לוז|ללוז|בלוז|הלוז|לו|של|את|אצל|אל|עם|גם|עוד|יש|אני|אנחנו|צריך|נוסע|הולך|בא|מגיע|ל|ב|ו|ביקור|ביקורים|הביקור|הביקורים|לביקור|פגישה|פגישות|מדידה|למדוד|טלפון|הטלפון|נייד|מספר|כתובת|לקוח|לקוחות|הלקוח|הלקוחות|הבאים|הבאות|שם|שמות|ויום|יום|תאריך|בשביל|עבור|נשארה?|בבקשה|אחרי|לפני|זה|שתי|שני|שלוש|ארבע|חמש)$/;
+  function quoteVisits(t, db, now, phone, ctx) {
+    let date, time, more; const whole = t;
+    [date, t] = takeDate(t, now, false, true);
+    [more] = takeDate(t, now, false, true);
+    if (date && more) { // "כהן ביום שני ולוי ביום שלישי": כל חלק עם התאריך שלו
+      const parts = whole.split(/ ו(?=[א-ת]{2})/).map(x => ` ${x.trim()} `), out = []; let wait = [];
+      if (parts.length > 1) {
+        for (const p of parts) { const r = quoteVisits(p, db, now, '', ctx) || [], own = takeDate(p, now, false, true)[0]; if (own) { wait.forEach(x => { x.v.date = own; x.warn = ''; x.auto = false; }); wait = []; } else wait.push(...r); out.push(...r); }
+        const last = [...out].reverse().find(x => !x.auto); if (last) wait.forEach(x => { x.v.date = last.v.date; x.warn = ''; x.auto = false; });
+        return out.length ? out : null;
+      }
+    }
+    [time, t] = takeTime(t, true);
+    t = t.replace(QUOTE, ' ');
+    const list = []; let cur = null;
+    const end = () => { cur = null; };
+    for (const c of CITIES) t = t.replace(new RegExp(` [מב]${c}(?= )`), ` @${c.replace(/ /g, '_')} `);
+    for (let w of t.trim().split(/ +/)) {
+      if (/^@/.test(w)) { if (list.length) list[list.length - 1].city = w.slice(1).replace(/_/g, ' '); end(); continue; }
+      if (/^ו?[הל]?(?:משפחת|משפחה|משפחות|משפ)$/.test(w)) { end(); continue; }
+      if (!/^[א-ת]{2,}$/.test(w) || VFILL.test(w)) continue;
+      if (/^ו/.test(w) && !VAV.test(w)) { w = w.slice(1); end(); if (VFILL.test(w)) continue; }
+      if (/^ל/.test(w) && !LAM.test(w) && w.length > 2) { w = w.slice(1); end(); }
+      if (w.length < 2) continue;
+      if (cur && JOINER.test(cur.last)) { cur.name += ' ' + w; cur.last = w; } else { cur = { name: w, last: w, city: '' }; list.push(cur); }
+    }
+    if (!list.length || list.length > 12) return null;
+    // לקוח קיים עם שם של כמה מילים, למשל "משפחת אבן חיים": לא מפצלים אותו
+    for (let i = 0; i + 1 < list.length; i++) {
+      const two = `${list[i].name} ${list[i + 1].name}`;
+      if ((db.customers || []).some(c => nameParts(c.name).join(' ') === two)) { list[i].name = two; list[i].city = list[i].city || list[i + 1].city; list.splice(i + 1, 1); }
+    }
+    const one = list.length === 1, auto = !date && !(ctx && ctx.day);
+    const day = date || (ctx && ctx.day) || ymd(now.getDay() === 6 ? plus(now, 1) : now);
+    return list.map(x => ({ kind: 'quoteVisit', auto: !date, v: { name: x.name, date: day, time: one ? time : '', phone: one ? phone || '' : '', address: x.city },
+      warn: [auto ? 'לא אמרת לאיזה יום. תבדוק את התאריך' : '', !one && time ? 'שמעתי גם שעה. אפשר למלא אותה אצל המשפחה הנכונה' : ''].filter(Boolean).join('. ') }));
+  }
+
   function parseOne(raw, db, now, ctx) {
     let t = ' ' + raw.trim() + ' ';
     let phone; [phone, t] = takePhone(t);
@@ -272,6 +317,14 @@
         : / (?:חייב|חייבת|חייבים|נשאר|לשלם|לגבות|שילם|שילמה)(?= )/.test(t) ? (s && (!c.id || s.score >= 0.9) ? 'supplier' : c.id ? 'left' : / (?:אני|אנחנו|ספקים|לספקים|למתפרה)(?= )/.test(t) ? 'suppliers' : 'debtors')
         : c.id ? 'state' : 'day';
       return [{ kind: 'ask', v: { q, customer: ['month', 'debtors', 'suppliers', 'day'].includes(q) ? '' : c.id, supplier: s ? s.row.id : '', date: day || ymd(now), month: mon >= 0 ? mon : null, lastMonth: / (?:חודש שעבר|בחודש שעבר|חודש הקודם)(?= )/.test(t) }, warn: c.id && !c.sure && ['when', 'contact', 'left', 'state'].includes(q) ? 'לא בטוח ששמעתי את השם נכון' : '' }];
+    }
+
+    // ביקורים להצעת מחיר. "יהל הצעת מחיר" ו"תעביר להצעת מחיר" נשארים שינוי שלב
+    if (ctx && ctx.visit) { const r = quoteVisits(t, db, now, phone, ctx); if (r) return r; }
+    if (QUOTE.test(t) && !kind0('del') && !kind0('open') && !kind0('note') && !kind0('newCust') && !kind0('newOrder') && !SEND.test(t) && !/ (?:תעביר|תעבירי|תשנה|תעדכן|לשלב|בשלב|שלב|שלחתי|שלחנו|קיבל|קיבלה|₪)(?= )/.test(t)
+      && (/ (?:תוסיף|תוסיפי|תרשום|תרשמי|תכניס|תכניסי|תקבע|תקבעי|תכתוב|תשים|לוז|ללוז|בלוז|הלוז)(?= )/.test(t) || takeDate(t, now, false, true)[0] || /(?:הצעת|הצעות)(?: ה?מחיר(?:ים)?)? (?:ל|אצל |של |משפחת )/.test(t))) {
+      const rest = takeTime(takeDate(t, now, false, true)[1], true)[1];
+      if (!/ \d{3,}(?= )/.test(rest)) { const r = quoteVisits(t, db, now, phone, { day: db.visitDay }); if (r) return r; }
     }
 
     const isNewC = kind0('newCust'), isNewO = kind0('newOrder');
@@ -321,7 +374,7 @@
 
     // מחיקה וביטול
     if (kind0('del')) {
-      const what = / ה?(?:דף|דפים)(?= )/.test(t) ? 'page' : kind0('rail') ? 'rail' : kind0('install') ? 'install' : kind0('buy') ? 'purchase' : / ה?(?:הזמנה|ההזמנה)(?= )/.test(t) ? 'order' : kind0('theyPaid') || / מה?(?:תשלום|חוב)/.test(t) ? 'pay' : '';
+      const what = / ה?(?:דף|דפים)(?= )/.test(t) ? 'page' : QUOTE.test(t) || kind0('visit') ? 'visit' : kind0('rail') ? 'rail' : kind0('install') ? 'install' : kind0('buy') ? 'purchase' : / ה?(?:הזמנה|ההזמנה)(?= )/.test(t) ? 'order' : kind0('theyPaid') || / מה?(?:תשלום|חוב)/.test(t) ? 'pay' : '';
       const s = sup()[0], w = words();
       if (what === 'pay' && !s) {
         const o = pickOrder(x => +x.paid > 0), a = amountOf(t);
@@ -338,6 +391,10 @@
       if (what === 'install' || !what) {
         cand = cand.concat((db.jobs || []).filter(j => !date || j.date === date).map(j => ({ key: 'install_jobs:' + j.id, s: nameHit(j.name) })));
         if (what === 'install') cand = cand.concat((db.orders || []).filter(o => o.install && !o.installDone && o.customer === c.id).map(o => ({ key: 'install:' + o.id, s: 0.9 })));
+      }
+      if (what === 'visit' || !what) {
+        const vd = date || takeDate(t, now, false, true)[0];
+        cand = cand.concat((db.visits || []).filter(x => !vd || x.date === vd).sort((a, b) => (a.date === db.visitDay ? 0 : 1) - (b.date === db.visitDay ? 0 : 1) || String(b.date).localeCompare(String(a.date))).map(x => ({ key: 'visits:' + x.id, s: nameHit(x.name) + (db.visitDay && x.date === db.visitDay ? 0.3 : 0) })).filter(x => x.s >= 0.58));
       }
       if (what === 'purchase') cand = cand.concat((db.purchases || []).map(p => { const o = (db.orders || []).find(x => x.id === p.order); return { key: 'purchases:' + p.id, s: (s && s.row.id === p.supplier ? 0.5 : 0) + (o && o.customer === c.id ? 0.5 : 0) + (amt && +p.amount === amt ? 0.5 : 0) }; }));
       if (what === 'pay' && s) cand = cand.concat((db.supplierPayments || []).filter(p => p.supplier === s.row.id).map(p => ({ key: 'supplierPayments:' + p.id, s: 0.5 + (amt && +p.amount === amt ? 0.5 : 0) })));
@@ -390,6 +447,8 @@
       const visit = !kind0('install');
       let date, time, city; [date, t] = takeDate(t, now, false, true); [time, t] = takeTime(t, true);
       const o = pickOrder();
+      // אין הזמנה על השם הזה, או שלא נאמרה שעה: רושמים בלו״ז להצעת מחיר
+      if (visit && !(o.order && o.c.sure)) { const r = quoteVisits(` ${raw.trim()} `, db, now, phone, { day: db.visitDay }); if (r) return r; }
       if (visit) return [{ kind: 'visit', v: { order: o.order ? o.order.id : '', date: date || ymd(now), time }, warn: o.warn || (!date ? 'לא אמרת לאיזה יום. שמתי היום' : '') }];
       const w = words(), hit = o.c.row && findNames(db.customers || [], w)[0];
       let task = '';
@@ -426,7 +485,7 @@
 
     if (kind0('open')) {
       const c = cust(), o = c.id && ordersFor([c.id], openO)[0];
-      const screens = [[/ [הלב]?(?:כסף|רווחים|חובות)(?= )/, '#/x/money'], [/ [הלב]?(?:לוז|לו ז|התקנות|יומן)(?= )/, '#/x/install'], [/ [הלב]?(?:אביזרים|מלאי)(?= )/, '#/x/parts'], [/ [הלב]?(?:מוכן|מוכנים|מוכנות)(?= )/, '#/x/ready'], [/ [הלב]?(?:לקוחות)(?= )/, '#/t/customers'], [/ [הלב]?(?:הזמנות)(?= )/, '#/t/orders'], [/ [הלב]?(?:ספקים)(?= )/, '#/t/suppliers'], [/ [הלב]?(?:דפים|מתפרה|דף לפאדי|פאדי)(?= )/, '#/x/fadi'], [/ [הלב]?(?:הגדרות)(?= )/, '#/settings'], [/ [הלב]?(?:בית)(?= )/, '#/']];
+      const screens = [[/ [הלב]{0,2}(?:הצעת|הצעות)(?: מחיר(?:ים)?)?(?= )/, '#/x/visits'], [/ [הלב]?(?:כסף|רווחים|חובות)(?= )/, '#/x/money'], [/ [הלב]?(?:לוז|לו ז|התקנות|יומן)(?= )/, '#/x/install'], [/ [הלב]?(?:אביזרים|מלאי)(?= )/, '#/x/parts'], [/ [הלב]?(?:מוכן|מוכנים|מוכנות)(?= )/, '#/x/ready'], [/ [הלב]?(?:לקוחות)(?= )/, '#/t/customers'], [/ [הלב]?(?:הזמנות)(?= )/, '#/t/orders'], [/ [הלב]?(?:ספקים)(?= )/, '#/t/suppliers'], [/ [הלב]?(?:דפים|מתפרה|דף לפאדי|פאדי)(?= )/, '#/x/fadi'], [/ [הלב]?(?:הגדרות)(?= )/, '#/settings'], [/ [הלב]?(?:בית)(?= )/, '#/']];
       const scr = screens.find(x => x[0].test(t));
       const hash = o ? '#/t/orders/' + o.id : c.id ? '#/t/customers/' + c.id : scr ? scr[1] : '';
       if (hash) return [{ kind: 'open', v: { hash } }];
@@ -449,6 +508,8 @@
     if (st && !(amount && kind0('price'))) { const o = pickOrder(); return [{ kind: 'status', v: { order: o.order ? o.order.id : '', status: st }, warn: o.warn }]; }
     if (amount && (kind0('price') || / (?:עולה|יעלה|סגרנו|סגרתי)(?= )/.test(t))) { const o = pickOrder(); return [{ kind: 'price', v: { order: o.order ? o.order.id : '', price: amount }, warn: o.warn }]; }
     if (ctx && ctx.prefix) return null;
+    // במסך של הלו״ז להצעת מחיר מספיק להגיד את השמות
+    if (db.visitDay && !st && !amount && !Object.values(RE).some(re => re.test(t))) { const r = quoteVisits(t, db, now, phone, { day: db.visitDay }); if (r) return r; }
     const c = cust();
     if (c.id && c.sure && words().length <= 3) { const o = ordersFor([c.id], openO)[0]; return [{ kind: 'open', v: { hash: o ? '#/t/orders/' + o.id : '#/t/customers/' + c.id } }]; }
     return null;
@@ -580,7 +641,13 @@
       flush();
       // "...ותשלח לו" אחרי מילוי דף: הדף נפתח אחרי האישור, ושם כפתור השליחה
       if (out.length && out[out.length - 1].kind === 'pad' && SEND.test(seg) && !/ [הלבוא]*(?:לוז|מתקין)(?= )/.test(seg)) continue;
-      let r = parseOne(seg, db, now, { prefix: Boolean(last && CARRY[last.kind]) });
+      let r = parseOne(seg, db, now, { prefix: Boolean(last && (CARRY[last.kind] || last.kind === 'quoteVisit')) });
+      // המשך הרשימה: "הצעת מחיר לכהן, לוי, פרידמן מחר"
+      if (last && last.kind === 'quoteVisit') {
+        if (!r) r = parseOne(seg, db, now, { visit: true, day: last.auto && !db.visitDay ? '' : last.v.date });
+        if (r && r[0].kind === 'quoteVisit' && !r[0].auto) for (let i = out.length - 1; i >= 0 && out[i].kind === 'quoteVisit' && out[i].auto; i--) { out[i].v.date = r[0].v.date; out[i].auto = false; out[i].warn = ''; }
+        else if (r && r[0].kind === 'quoteVisit' && !last.auto) r.forEach(x => { x.v.date = last.v.date; x.auto = false; x.warn = ''; });
+      }
       if (last && ['rail', 'install'].includes(last.kind) && SEND.test(seg)) {
         if (!r) r = parseOne(' תשלח למתקין ', db, now, null);
         if (r[0].auto) r[0].v.date = last.v.date;

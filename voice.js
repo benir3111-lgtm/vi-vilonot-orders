@@ -28,6 +28,7 @@
     const r = by(t, id); if (!r) return '';
     if (t === 'rail_prep') return `מסילה · ${r.who || 'בלי שם'} · ${r.len || '?'} מטר · ${dayTxt(r.date)}`;
     if (t === 'install_jobs') return `משימה בלו״ז · ${r.name || r.task || ''} · ${dayTxt(r.date)}`;
+    if (t === 'visits') return `ביקור להצעת מחיר · ${r.name || ''} · ${dayTxt(r.date)}`;
     if (t === 'fadi_pad') return `דף מס׳ ${r.num} · ${r.customer || 'בלי שם'} · ${dayTxt(r.date)}`;
     if (t === 'orders') return `הזמנה · ${custName(r)} · ${m$(r.price)}`;
     if (t === 'purchases') return `קנייה · ${(by('suppliers', r.supplier) || {}).name || ''} · ${r.what || ''} · ${m$(r.amount)} · ${custName(by('orders', r.order))}`;
@@ -117,6 +118,12 @@
     visit: { title: () => 'ביקור מדידה', icon: 'calendar', fields: [ORDER, DATE, ['time', 'שעה', 'time', null, true]],
       hint: v => { const o = by('orders', v.order); return o && o.visit ? `כרגע קבוע ל${dayTxt(o.visit)} ${timeTxt(o.visit)}. זה יוחלף` : ''; },
       run: v => patch('orders', v.order, o => ({ visit: iso(v.date, v.time), ...(o.status === 'לקוח חדש' ? { status: 'ביקור מדידה' } : {}) })) },
+    quoteVisit: { title: () => 'ביקור להצעת מחיר', icon: 'edit', fields: [['name', 'משפחה', 'text', null, true], DATE, ['time', 'שעה', 'time', null, false, v => v.time], ['address', 'כתובת', 'text', null, false, v => v.address], ['phone', 'טלפון', 'tel', null, false, v => v.phone]],
+      hint: v => (rows('visits').some(x => x.date === v.date && String(x.name).trim() === String(v.name).trim()) ? 'המשפחה הזאת כבר רשומה ביום הזה' : ''),
+      run: async v => {
+        const undo = await add('visits', { date: v.date, name: String(v.name).trim(), time: v.time || '', address: v.address || '', phone: v.phone || '', n: 0, order: '', state: '' });
+        goTo = '#/x/visits?d=' + v.date; return undo;
+      } },
     newCustomer: { title: () => 'לקוח חדש', icon: 'users', fields: [['name', 'שם', 'text', null, true], ['phone', 'טלפון', 'tel'], ['area', 'עיר', 'text'], ['address', 'כתובת', 'text'], ['withOrder', 'לפתוח גם הזמנה', 'select', () => [['כן', 'כן'], ['לא', 'לא']], true], ['fabric', 'סוג בד', 'select', () => listOf('orders', 'fabric'), false, v => v.withOrder === 'כן'], ['price', 'מחיר', 'money', null, false, v => v.withOrder === 'כן'], ['paid', 'שילם', 'money', null, false, v => v.withOrder === 'כן']],
       run: async v => {
         const id = uuid();
@@ -200,7 +207,7 @@
     } else {
       L.push(dayTxt(v.date));
       const on = x => x && P.ymd(new Date(x)) === v.date;
-      const ev = rows('orders').filter(o => o.status !== 'לא רלוונטי').flatMap(o => [on(o.visit) && [timeTxt(o.visit), `מדידה אצל ${custName(o).trim()}`], on(o.install) && [timeTxt(o.install), `התקנה אצל ${custName(o).trim()}`]].filter(Boolean)).concat(rows('install_jobs').filter(j => j.date === v.date).map(j => [j.time || '', j.name || j.task || 'משימה'])).sort((a, b) => a[0].localeCompare(b[0]));
+      const ev = rows('orders').filter(o => o.status !== 'לא רלוונטי').flatMap(o => [on(o.visit) && [timeTxt(o.visit), `מדידה אצל ${custName(o).trim()}`], on(o.install) && [timeTxt(o.install), `התקנה אצל ${custName(o).trim()}`]].filter(Boolean)).concat(rows('visits').filter(x => x.date === v.date).map(x => [x.time || '', `הצעת מחיר אצל ${x.name}`])).concat(rows('install_jobs').filter(j => j.date === v.date).map(j => [j.time || '', j.name || j.task || 'משימה'])).sort((a, b) => a[0].localeCompare(b[0]));
       ev.forEach(e => L.push(e.filter(Boolean).join(' · ')));
       const rl = rows('rail_prep').filter(r => r.date === v.date && r.len);
       rl.forEach(r => L.push(`מסילה: ${r.who || ''} ${r.len} מטר`));
@@ -283,9 +290,11 @@
   document.body.append(fab);
 
   let box = null, text = '', base = '', acts = [], missed = [], live = false, rec = null, state = '', busy = false, bad = {}, goTo = '', edited = false, userStop = false, saved = '';
-  const EX = ['יהל שילם 500 במזומן', 'תוסיף מסילה ליהל 3.55', 'תכין מסילות ליהל', 'קניתי מאלי בד קרפ ליהל ב-762', 'שילמתי לפאדי 2,000 בהעברה', 'לקוח חדש רותי כהן, טלפון, עיר ומחיר', 'התקנה ליהל מחר בשעה 10', 'דף לפאדי ליהל, סלון גובה 260 רוחב 320, קפל אמריקאי, שטייף 15', 'תשלח את הלו״ז של מחר לקבוצה', 'תמחק את המסילה של יהל', 'כמה יהל חייב?'];
+  const EX = ['יהל שילם 500 במזומן', 'תוסיף מסילה ליהל 3.55', 'תכין מסילות ליהל', 'קניתי מאלי בד קרפ ליהל ב-762', 'שילמתי לפאדי 2,000 בהעברה', 'לקוח חדש רותי כהן, טלפון, עיר ומחיר', 'התקנה ליהל מחר בשעה 10', 'הצעת מחיר לכהן, לוי ופרידמן מחר', 'דף לפאדי ליהל, סלון גובה 260 רוחב 320, קפל אמריקאי, שטייף 15', 'תשלח את הלו״ז של מחר לקבוצה', 'תמחק את המסילה של יהל', 'כמה יהל חייב?'];
   const EXPAD = ['סלון גובה 260 רוחב 320 חצי כן', 'חדר שינה גובה 250 רוחב 180', 'עוד חלון אותו דבר', 'קפל אמריקאי, שטייף 15', 'פי 2.5, סיכה 8, מכפלת 10', 'כמות בד 12 מטר, פשתן'];
-  const db = () => ({ customers: rows('customers'), orders: rows('orders'), suppliers: rows('suppliers'), rails: rows('rail_prep'), jobs: rows('install_jobs'), pads: rows('fadi_pad'), pad: window.ViPad && ViPad.current(), purchases: rows('purchases'), supplierPayments: rows('supplierPayments') });
+  const EXVIS = ['כהן, לוי ופרידמן', 'משפחת גרוס מבני ברק', 'הצעת מחיר לוייס מחר', 'תמחק את הביקור של לוי'];
+  const onVisits = () => (location.hash.startsWith('#/x/visits') && window.ViVisits ? ViVisits.day() : '');
+  const db = () => ({ visits: rows('visits'), visitDay: onVisits(), customers: rows('customers'), orders: rows('orders'), suppliers: rows('suppliers'), rails: rows('rail_prep'), jobs: rows('install_jobs'), pads: rows('fadi_pad'), pad: window.ViPad && ViPad.current(), purchases: rows('purchases'), supplierPayments: rows('supplierPayments') });
 
   function understand() {
     bad = {}; saved = '';
@@ -336,7 +345,7 @@
       <p class="vx-hint" data-vx-hint="${i}">${esc(hint || '')}</p>${bad['e' + i] ? `<p class="vx-err" role="alert">${esc(bad['e' + i])}</p>` : ''}</section>`;
   }
   // משפט שלא הובן: בוחרים מה זה, והכרטיס נפתח עם מה שכן נקלט. ככה תמיד אפשר להגיע לאישור
-  const PICK = [['payment', 'לקוח שילם', 'שילם'], ['supplierPay', 'שילמתי לספק', 'שילמתי'], ['purchase', 'קנייה מספק', 'קניתי'], ['rail', 'מסילה', 'מסילה'], ['install', 'התקנה', 'התקנה'], ['pad', 'דף לפאדי', 'דף לפאדי'], ['newCustomer', 'לקוח חדש', 'לקוח חדש'], ['newOrder', 'הזמנה חדשה', 'הזמנה חדשה'], ['note', 'הערה', 'הערה']];
+  const PICK = [['payment', 'לקוח שילם', 'שילם'], ['supplierPay', 'שילמתי לספק', 'שילמתי'], ['purchase', 'קנייה מספק', 'קניתי'], ['rail', 'מסילה', 'מסילה'], ['install', 'התקנה', 'התקנה'], ['quoteVisit', 'ביקור להצעה', 'הצעת מחיר אצל'], ['pad', 'דף לפאדי', 'דף לפאדי'], ['newCustomer', 'לקוח חדש', 'לקוח חדש'], ['newOrder', 'הזמנה חדשה', 'הזמנה חדשה'], ['note', 'הערה', 'הערה']];
   function choose(kind) {
     const said = missed.join(' '), p = PICK.find(x => x[0] === kind);
     let a = null;
@@ -357,7 +366,7 @@
       <textarea data-vx-text aria-label="מה ששמעתי" placeholder="כאן יופיע מה שאמרת. אפשר גם לתקן או לכתוב" ${live ? 'readonly' : ''}>${esc(text)}</textarea>
       ${!live && missed.length ? `<p class="vx-warn">לא הבנתי: "${esc(missed.join('", "'))}". אפשר לתקן את הטקסט למעלה, או לבחור מה זה:</p><div class="vx-pick">${PICK.map(x => `<button type="button" class="btn btn--ghost btn--sm" data-vx-pick="${x[0]}">${x[1]}</button>`).join('')}</div>` : ''}
       ${live ? '' : acts.map(cardHtml).join('')}
-      ${!text && !live ? `<ul class="vx-ex">${(window.ViPad && ViPad.current() ? EXPAD : EX).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${!text && !live ? `<ul class="vx-ex">${(window.ViPad && ViPad.current() ? EXPAD : onVisits() ? EXVIS : EX).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       ${live ? '<div class="vx-acts"><button type="button" class="btn btn--primary" data-vx-mic>סיימתי, להמשיך לאישור</button></div>' : ''}
       ${live || !text || edited || busy || !doing.length ? '' : `<button type="button" class="btn btn--ghost vx-more" data-vx-mic>${MIC}להמשיך לדבר</button>`}
       ${live || !text ? '' : `<div class="vx-acts">${doing.length ? `<button type="button" class="btn btn--primary" data-vx-ok ${busy ? 'disabled' : ''}>${busy ? 'שומר...' : doing.length > 1 ? `אישור, לשמור ${doing.length}` : 'אישור ושמירה'}</button>` : ''}<button type="button" class="btn btn--ghost" data-vx-again ${busy ? 'disabled' : ''}>${doing.length ? 'להקליט שוב' : 'עוד פקודה'}</button></div>`}

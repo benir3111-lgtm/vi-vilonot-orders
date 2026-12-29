@@ -21,7 +21,7 @@
     const linked = new Set(mine.map(v => v.order).filter(Boolean));
     const fromOrders = rows('orders').filter(o => o.visit && o.status !== 'לא רלוונטי' && !linked.has(o.id) && ymd(new Date(o.visit)) === day)
       .map(o => ({ id: o.id, fromOrder: true, order: o.id, name: custOf(o).name || 'לקוח', state: o.visitState || '', time: new Date(o.visit).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) }));
-    return fromOrders.concat(mine);
+    return fromOrders.concat(mine).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
   }
 
   const css = document.createElement('style');
@@ -52,16 +52,42 @@
   .vs-acts{display:flex;gap:8px;margin-top:10px}.vs-acts .btn{flex:1 1 0;min-width:0;justify-content:center}
   .vs-more{margin-top:10px;padding-top:4px;border-top:1px solid var(--line)}.vs-more summary{padding:10px 0;font-size:15px;font-weight:700;color:var(--muted);cursor:pointer}
   .vs-more input{width:100%;min-height:48px;margin-bottom:8px;padding:8px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:inherit;font:inherit;font-size:16px}
+  .vs-move{margin-top:10px;padding:12px;border-radius:12px;background:var(--surface-2,#F4F2EE)}.vs-move b{display:block;margin-bottom:8px;font-size:16px}
+  .vs-move>div{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  .vs-move button,.vs-move label{position:relative;display:grid;align-content:center;justify-items:center;min-height:52px;padding:4px 2px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font:inherit;font-size:15px;font-weight:700;line-height:1.2;text-align:center;cursor:pointer}
+  .vs-move i{font-style:normal;font-size:13px;font-weight:500;color:var(--muted)}
+  .vs-move input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
   .vs-empty{margin:18px 0;text-align:center;color:var(--muted)}
   .vs-note{margin:8px 0 0;padding:10px 12px;border-radius:12px;background:var(--surface-2,#F4F2EE);font-size:15px}
   `;
   document.head.append(css);
 
   const newHref = v => `#/t/orders/new?status=${encodeURIComponent('הצעת מחיר')}&visitId=${encodeURIComponent(v.id)}`;
+  // לא בוצע: בוחרים יום חדש, והביקור עובר אליו כמו שהוא
+  function moveHtml(v) {
+    const from = v.date || (v.fromOrder && ymd(new Date((orderOf(v) || {}).visit))), ref = `data-id="${esc(v.id)}" ${v.fromOrder ? 'data-o' : ''}`, out = [];
+    for (let i = 1; out.length < 3; i++) {
+      const x = today(); x.setDate(x.getDate() + i);
+      if (x.getDay() !== 6 && ymd(x) !== from) out.push(`<button type="button" data-vs-to="${ymd(x)}" ${ref}>${i === 1 ? 'מחר' : DAYS[x.getDay()]}<i>${x.getDate()}.${x.getMonth() + 1}</i></button>`);
+    }
+    return `<div class="vs-move"><b>להעביר ליום אחר?</b><div>${out.join('')}<label>יום אחר<input type="date" data-vs-todate ${ref} aria-label="העברה ליום אחר"></label></div></div>`;
+  }
+  async function move(el, day) {
+    const isOrder = el.hasAttribute('data-o'), r = isOrder ? rows('orders').find(o => o.id === el.dataset.id) : byId(el.dataset.id), to = parse(day);
+    if (!r || !to) return;
+    const table = isOrder ? 'orders' : T; let ch;
+    if (isOrder) { const d = new Date(r.visit); d.setFullYear(to.getFullYear(), to.getMonth(), to.getDate()); ch = { visit: d.toISOString(), visitState: '' }; }
+    else ch = { date: day, state: '', movedFrom: r.date };
+    const back = {}; Object.keys(ch).forEach(k => { back[k] = r[k] === undefined ? '' : r[k]; });
+    const name = isOrder ? custOf(r).name || 'הביקור' : r.name;
+    const put = async x => { await h.save(table, { ...((isOrder ? rows('orders').find(o => o.id === r.id) : byId(r.id)) || r), ...x }); const y = window.scrollY; h.render(); window.scrollTo(0, y); };
+    try { await put(ch); h.toast(`${name} עבר ליום ${DAYS[to.getDay()]} ${to.getDate()}.${to.getMonth() + 1}`, async () => { try { await put(back); } catch (_) { h.toast(FAIL); } }); }
+    catch (_) { h.toast(FAIL); }
+  }
   const markHtml = v => `<div class="vs-mark">
       <button type="button" class="${v.state === 'yes' ? 'on' : ''}" aria-pressed="${v.state === 'yes'}" data-vs-mark="yes" data-id="${esc(v.id)}" ${v.fromOrder ? 'data-o' : ''}>בוצע</button>
       <button type="button" class="no ${v.state === 'no' ? 'on' : ''}" aria-pressed="${v.state === 'no'}" data-vs-mark="no" data-id="${esc(v.id)}" ${v.fromOrder ? 'data-o' : ''}>לא בוצע</button>
-    </div>`;
+    </div>${v.state === 'no' ? moveHtml(v) : ''}`;
 
   // הכתובת והטלפון: מה שנרשם כאן, ואם לא נרשם, מהלקוח של ההזמנה
   function contact(v) {
@@ -71,7 +97,7 @@
   function card(v, i) {
     const o = orderOf(v), p = contact(v);
     return `<section class="card set vs-card">
-      <div class="vs-head"><span>${i + 1}</span><b>${esc(v.name)}${v.time ? `<small>בשעה <span class="ltr">${esc(v.time)}</span></small>` : ''}</b>
+      <div class="vs-head"><span>${i + 1}</span><b>${esc(v.name)}${v.time ? `<small>בשעה <span class="ltr">${esc(v.time)}</span></small>` : ''}${v.movedFrom && parse(v.movedFrom) ? `<small>הועבר מ-${parse(v.movedFrom).getDate()}.${parse(v.movedFrom).getMonth() + 1}</small>` : ''}</b>
         ${v.fromOrder ? '' : `<button type="button" class="vs-rm" data-vs-rm="${esc(v.id)}" aria-label="הסרת ${esc(v.name)} מהלו״ז">${h.icon('trash')}</button>`}</div>
       ${p.address ? `<span class="vs-info">${esc(p.address)}</span>` : ''}
       ${p.address || p.phone ? `<div class="vs-acts">${p.address ? `<a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent(p.address)}&navigate=yes">${h.icon('map')}ניווט</a>` : ''}${p.phone ? `<a class="btn btn--ghost btn--sm" href="tel:${esc(String(p.phone).replace(/[^\d+]/g, ''))}">${h.icon('phone')}חיוג</a>` : ''}</div>` : ''}
@@ -84,12 +110,15 @@
     </section>`;
   }
 
+  let shownDay = '';
+  window.ViVisits = { day: () => shownDay };
   LazyApp.view('visits', params => {
     const now = today(), first = new Date(now);
     if (first.getDay() === 6) first.setDate(first.getDate() + 1); // בשבת מתחילים מיום ראשון
     const day = parse(params.get('d')) ? params.get('d') : ymd(first), d = parse(day);
     const next = [];
     for (let i = 0; next.length < 7; i++) { const x = new Date(now); x.setDate(x.getDate() + i); if (x.getDay() !== 6) next.push(x); }
+    shownDay = day;
     const list = visitsOf(day), diff = Math.round((d - now) / 864e5);
     const label = (diff === 0 ? 'היום · ' : diff === 1 ? 'מחר · ' : '') + `יום ${DAYS[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}`;
     return `${h.top('לו״ז להצעת מחיר', label)}
@@ -138,6 +167,8 @@
       });
       return;
     }
+    const td = e.target.closest('[data-vs-todate]');
+    if (td) { if (td.value) move(td, td.value); return; }
     const p = e.target.closest('[data-vs-pick]');
     if (p && p.value) location.hash = '#/x/visits?d=' + p.value;
   });
@@ -150,10 +181,15 @@
       if (!r || m.disabled) return;
       m.disabled = true;
       const key = isOrder ? 'visitState' : 'state', to = r[key] === v ? '' : v;
-      try { await h.save(isOrder ? 'orders' : T, { ...r, [key]: to }); const y = window.scrollY; h.render(); window.scrollTo(0, y); if (to) h.toast(to === 'yes' ? 'סומן: בוצע' : 'סומן: לא בוצע'); }
+      try { await h.save(isOrder ? 'orders' : T, { ...r, [key]: to }); const y = window.scrollY; h.render(); window.scrollTo(0, y);
+        const mvb = to === 'no' && [...document.querySelectorAll('.vs-move [data-vs-to]')].find(b => b.dataset.id === r.id);
+        if (mvb && mvb.getBoundingClientRect().bottom > window.innerHeight - 170) mvb.closest('.vs-move').scrollIntoView({ block: 'center' });
+        if (to) h.toast(to === 'yes' ? 'סומן: בוצע' : 'סומן: לא בוצע'); }
       catch (_) { m.disabled = false; h.toast(FAIL); }
       return;
     }
+    const mv = e.target.closest('[data-vs-to]');
+    if (mv) { mv.closest('.vs-move').querySelectorAll('button').forEach(b => { b.disabled = true; }); await move(mv, mv.dataset.vsTo); return; }
     const rm = e.target.closest('[data-vs-rm]');
     if (rm) {
       const r = byId(rm.dataset.vsRm); if (!r) return;
