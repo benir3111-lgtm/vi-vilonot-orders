@@ -42,6 +42,17 @@
     .pair button[data-v="yes"] { border-color: var(--green); color: #12803C; }
     .pair button[data-v="yes"].on { background: #15803D; border-color: #15803D; color: #fff; }
     .pair button[data-v="no"].on { background: #D11A2A; border-color: #D11A2A; color: #fff; }
+    .cash { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+    .cash div { background: var(--bg); border-radius: 14px; padding: 8px 12px; font-size: 15px; color: var(--muted); }
+    .cash b { display: block; font-size: 21px; color: #12803C; }
+    .cash .due b { color: #D11A2A; }
+    .cash .due.zero b { color: #12803C; }
+    .nocash { margin: 12px 0 0; font-size: 15px; color: var(--muted); }
+    .amt { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 8px; margin-top: 10px; font-weight: 700; }
+    .amt input { width: 100%; min-width: 0; min-height: 52px; border: 2px solid var(--line); border-radius: 14px; font: inherit; font-size: 20px; font-weight: 800; text-align: center; direction: ltr; background: #fff; color: var(--ink); }
+    .amt input:focus { border-color: var(--gold); outline: none; }
+    .amt small { grid-column: 1 / -1; color: #D11A2A; }
+    .amt small:empty { display: none; }
     h2 { font-size: 18px; margin: 22px 4px 6px; }
     .rail { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); cursor: pointer; }
     .rail:first-of-type { border-top: 0; }
@@ -61,8 +72,8 @@
   </header>
   <main id="list"><p class="empty">טוען...</p></main>
   <script src="config.js"></script>
-  <script src="install-red.js?v=72"></script>
-  <script src="route.js?v=72"></script>
+  <script src="install-red.js?v=73"></script>
+  <script src="route.js?v=73"></script>
   <script>
   (function () {
     'use strict';
@@ -97,7 +108,7 @@
       if (!data) return [];
       var orders = (data.orders || []).map(function (o) {
         var sizes = String(o.sizes || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
-        return { id: o.id, kind: 'order', name: o.name || 'לקוח', address: o.address, city: o.city, phone: o.phone, time: timeOf(o.install), done: o.done, notDone: o.notDone, gotPaid: o.gotPaid, task: ['התקנה' + (o.fabric && o.fabric !== 'אחר' ? ' ' + o.fabric : '')].concat(sizes).join('\n') };
+        return { id: o.id, kind: 'order', name: o.name || 'לקוח', address: o.address, city: o.city, phone: o.phone, time: timeOf(o.install), done: o.done, notDone: o.notDone, gotPaid: o.gotPaid, gotPaidAmt: o.gotPaidAmt, gotBooked: o.gotBooked, money: o.money, task: ['התקנה' + (o.fabric && o.fabric !== 'אחר' ? ' ' + o.fabric : '')].concat(sizes).join('\n') };
       });
       var list = orders.concat(data.jobs || []).sort(function (a, b) { return (a.time || '99').localeCompare(b.time || '99') || (+a.order || 0) - (+b.order || 0); });
       var V = window.ViRoute; if (!V) return list;
@@ -112,12 +123,28 @@
         return '<button type="button" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '" data-id="' + esc(j.id) + '" data-f="' + field + '" data-v="' + x[0] + '">' + (on ? (x[0] === 'yes' ? '✓ ' : '✗ ') : '') + x[1] + '</button>';
       }).join('') + '</div>';
     }
-    var saving = Promise.resolve(); // שומרים אחד אחרי השני, כדי שלחיצות מהירות יישמרו לפי הסדר
-    function setState(id, field, v) {
-      ['jobs', 'orders'].forEach(function (k) { (data && data[k] || []).forEach(function (x) { if (x.id !== id) return; if (field === 'paid') x.gotPaid = v; else { x.done = v === 'yes'; x.notDone = v === 'no' ? 'yes' : ''; } }); });
-      draw();
+    // כמה שולם וכמה נשאר. מה שהמתקין כתב עכשיו נכנס לחשבון מיד, גם לפני שנרשם בהזמנה
+    var nis = function (n) { return (Math.round(n * 100) / 100).toLocaleString('he-IL') + ' ₪'; };
+    function sums(j) { var m = j.money, now = Math.max(0, (+j.gotPaidAmt || 0) - (+j.gotBooked || 0)); return m && { paid: +m.paid + (+m.due > 0 ? now : 0), due: Math.max(0, m.due - now), over: +m.due > 0 && now > +m.due }; }
+    function cashIn(j) { var s = sums(j); return '<div>שולם<b>' + nis(s.paid) + '</b></div><div class="due' + (s.due ? '' : ' zero') + '">נשאר לשלם<b>' + nis(s.due) + '</b></div>'; }
+    function cash(j) { return j.money ? '<div class="cash" data-cash="' + esc(j.id) + '">' + cashIn(j) + '</div>' : '<p class="nocash">אין מחיר רשום להתקנה הזו. לברר עם בני כמה נשאר לשלם.</p>'; }
+    var overTxt = function (j) { var s = sums(j); return s && s.over ? 'הסכום גדול ממה שנשאר לשלם. כדאי לבדוק' : ''; };
+    function amount(j) { return j.gotPaid !== 'yes' ? '' : '<label class="amt"><span>כמה שולם עכשיו?</span><input inputmode="decimal" data-amt="' + esc(j.id) + '" value="' + esc(j.gotPaidAmt || '') + '" placeholder="סכום ב-₪" autocomplete="off"><small>' + overTxt(j) + '</small></label>'; }
+    var raw = function (id) { var r = null; ['jobs', 'orders'].forEach(function (k) { (data && data[k] || []).forEach(function (x) { if (x.id === id) r = x; }); }); return r; };
+    function send(id, field, v) {
       saving = saving.then(function () { return rpc('installer_state', { p_token: token, p_id: id, p_field: field, p_value: v }); })
         .then(function (ok) { if (!ok) return load(); }).catch(function () { alert('לא נשמר. בדוק את האינטרנט ונסה שוב.'); return load(); });
+    }
+    var saving = Promise.resolve(); // שומרים אחד אחרי השני, כדי שלחיצות מהירות יישמרו לפי הסדר
+    function setState(id, field, v) {
+      var x = raw(id); if (!x) return;
+      if (field === 'done') { x.done = v === 'yes'; x.notDone = v === 'no' ? 'yes' : ''; }
+      else {
+        x.gotPaid = v; x.gotPaidAmt = '';
+        // "שולם" מתחיל מכל מה שנשאר, ואם שולם פחות מתקנים את הסכום
+        if (v === 'yes' && x.money && +x.money.due > 0) { x.gotPaidAmt = String(+x.money.due + (+x.gotBooked || 0)); draw(); return send(id, 'amount', x.gotPaidAmt); }
+      }
+      draw(); send(id, field, v);
     }
 
     function draw() {
@@ -149,7 +176,7 @@
           (j.task ? '<div class="task">' + redTask(j) + '</div>' : '') + '</div></div>' +
           '<div class="acts">' + (pl ? '<a target="_blank" rel="noopener" href="https://waze.com/ul?q=' + encodeURIComponent(pl) + '&navigate=yes">' + ico.map + 'ניווט</a>' : '') +
           [j.phone, j.phone2].filter(Boolean).map(function (p) { return '<a href="tel:' + esc(String(p).replace(/[^\d+]/g, '')) + '">' + ico.phone + esc(p) + '</a>'; }).join('') + '</div>' +
-          pair(j, 'done', j.done ? 'yes' : j.notDone === 'yes' ? 'no' : '', 'סיימתי', 'לא סיימתי') + pair(j, 'paid', j.gotPaid || '', 'שולם', 'לא שולם') + '</section>';
+          pair(j, 'done', j.done ? 'yes' : j.notDone === 'yes' ? 'no' : '', 'סיימתי', 'לא סיימתי') + cash(j) + pair(j, 'paid', j.gotPaid || '', 'שולם', 'לא שולם') + amount(j) + '</section>';
       }).join('');
       if (one) html = html.replace(/<h2>[^<]*<\/h2>/, '') + '<button class="all-btn" id="all">כל המשימות של היום</button>';
       if (!ts.length && !rails.length) html = '<p class="empty">אין משימות ליום הזה.</p>';
@@ -181,7 +208,17 @@
       draw();
       rpc('installer_mark', { p_token: token, p_id: el.dataset.id, p_done: to }).then(function (ok) { if (!ok) load(); }).catch(function () { alert('לא נשמר. בדוק את האינטרנט ונסה שוב.'); load(); });
     });
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); });
+    var num = function (v) { var m = /^\d{1,6}(\.\d{1,2})?/.exec(String(v).replace(/[^\d.]/g, '')); return m ? m[0] : ''; };
+    var listEl = document.getElementById('list');
+    listEl.addEventListener('input', function (e) {
+      var x = e.target.dataset.amt && raw(e.target.dataset.amt); if (!x) return;
+      x.gotPaidAmt = num(e.target.value);
+      var box = document.querySelector('[data-cash="' + x.id + '"]'); if (box) box.innerHTML = cashIn(x);
+      e.target.parentNode.querySelector('small').textContent = overTxt(x);
+    });
+    // בלי ציור מחדש, כדי שלחיצה על כפתור מיד אחרי הסכום לא תלך לאיבוד
+    listEl.addEventListener('change', function (e) { var x = e.target.dataset.amt && raw(e.target.dataset.amt); if (x) { e.target.value = x.gotPaidAmt = num(e.target.value); send(x.id, 'amount', x.gotPaidAmt); } });
+    document.addEventListener('visibilitychange', function () { if (!document.hidden && !(document.activeElement && document.activeElement.dataset.amt)) saving.then(load); });
     draw(); load();
   })();
   </script>
