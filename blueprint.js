@@ -60,7 +60,7 @@ window.BLUEPRINT = {
       id: 'purchases', label: 'קניות מספקים', item: 'קנייה', gender: 'f', icon: 'box',
       title: 'what', subtitle: 'supplier', date: 'date', money: 'amount',
       fields: [
-        { id: 'order', label: 'להזמנה', type: 'relation', table: 'orders', required: true },
+        { id: 'order', label: 'להזמנה (ריק = הוצאה כללית של העסק)', type: 'relation', table: 'orders' },
         { id: 'supplier', label: 'ספק', type: 'relation', table: 'suppliers', required: true },
         { id: 'what', label: 'מה קנית', type: 'text', required: true },
         { id: 'amount', label: 'כמה עלה', type: 'money', required: true },

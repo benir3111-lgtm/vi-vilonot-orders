@@ -41,7 +41,8 @@
   // מכירה: הזמנה שהגיעה לתפירה, או שהלקוח כבר שילם עליה מקדמה
   const confirmed = o => CONFIRMED.includes(o.status) || num(o.paid) > 0;
   // כשהסטטוס עובר ל"שולם", גם הסכום ששולם מתעדכן למחיר המלא
-  if (window.BLUEPRINT) BLUEPRINT.beforeSave = (table, row, old) => table === 'orders' && row.status === 'שולם' && old && old.status !== 'שולם' && num(row.price) > num(row.paid) ? { ...row, paid: num(row.price) } : row;
+  // קנייה בלי הזמנה היא הוצאה כללית, ונספרת ברווח לפי התאריך שלה. קניות ישנות נשארות כמו שהיו
+  if (window.BLUEPRINT) BLUEPRINT.beforeSave = (table, row, old) => table === 'purchases' ? { ...row, general: !row.order && (old ? Boolean(old.general) : row.general !== false) } : table === 'orders' && row.status === 'שולם' && old && old.status !== 'שולם' && num(row.price) > num(row.paid) ? { ...row, paid: num(row.price) } : row;
   const custOf = o => rows('customers').find(c => c.id === o.customer);
   // רחלי: סניף הצפון. היא מוכרת ומתקינה לבד, והכסף עובר דרכנו. מזוהה לפי "(רחלי)" בשם הלקוח
   const isRacheli = o => /\(\s*רחלי/.test((custOf(o) || {}).name || '');
@@ -57,7 +58,8 @@
     // דפים לפאדי שלא מחוברים למכירה נספרים לפי התאריך של הדף
     const sold = id => rows('orders').some(o => o.id === id && confirmed(o));
     const cost = sum(orders, costOf) + sum(fadiPages().filter(p => !sold(p.orderId) && sameMonth(when(p, 'date'), y, m)), 'cost');
-    return { orders, sales, cost, profit: sales - cost };
+    const general = sum(rows('purchases').filter(p => p.general && !p.order && sameMonth(when(p, 'date'), y, m)), 'amount');
+    return { orders, sales, cost: cost + general, general, profit: sales - cost - general };
   }
   const late = () => rows('orders').filter(o => !isRacheli(o) && ['בתפירה', 'מוכן להתקנה'].includes(o.status) && daysAgo(when(o, 'orderDate')) > LATE_DAYS);
 
@@ -136,7 +138,7 @@
         <div class="list">${history.map(r => `<a class="item" href="#/x/money?m=${-history.indexOf(r)}">
           <span class="item__main"><b>${MONTHS[r.d.getMonth()]} ${r.d.getFullYear()} · ${hebMonths(r.d.getFullYear(), r.d.getMonth())}</b><small>${r.orders.length} הזמנות · מכירות <span class="ltr">${h.esc(m$(r.sales))}</span></small></span>
           <span class="item__end"><span class="money ltr">${h.esc(m$(r.profit))}</span><small>רווח</small></span></a>`).join('')}</div></section>
-      <p class="muted" style="padding:0 20px 120px">החודש נקבע לפי תאריך ההזמנה. נספרות הזמנות שהלקוח שילם עליהן מקדמה, או שהגיעו לתפירה. הרווח הוא המכירות פחות הקניות מספקים והמחירים של הדפים מהמתפרה.</p>`;
+      <p class="muted" style="padding:0 20px 120px">החודש נקבע לפי תאריך ההזמנה. נספרות הזמנות שהלקוח שילם עליהן מקדמה, או שהגיעו לתפירה. הרווח הוא המכירות פחות הקניות מספקים והמחירים של הדפים מהמתפרה.${s.general ? ` החודש נכללות גם הוצאות כלליות, כמו אביזרים: <span class="ltr">${m$(s.general)}</span>.` : ''}</p>`;
   });
 
   // ---------- תוספות למסכים של המנוע ----------
