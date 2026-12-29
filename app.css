@@ -406,4 +406,6 @@ h1, h2, h3 { font-family: var(--font-head); font-weight: var(--head-weight); lin
 .fields .photo-grid { display: grid; padding: 0; border: 0; gap: 8px; }
 .fields .photo-grid img { max-width: none; }
 .nav--many { gap: 0; padding-inline: 4px; }
-.nav--many a { flex: 1; min-width: 0; padding: 8px 2px; font-size: 11px; }
+.nav--many a { flex: 1; min-width: 0; padding: 8px 1px; font-size: 11px; line-height: 1.15; text-align: center; align-content: start; }
+.nav--many:has(a:nth-child(10)) { padding-inline: 2px; }
+.nav--many:has(a:nth-child(10)) a { font-size: 10.5px; letter-spacing: -.2px; }

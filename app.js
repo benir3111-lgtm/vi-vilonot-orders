@@ -253,7 +253,7 @@
     const parts = path.split('/').filter(Boolean);
     return { parts, params: new URLSearchParams(query || '') };
   }
-  const extraNav = () => (BP.extraNav || []).slice(0, BP.nav ? 4 : 1);
+  const extraNav = () => (BP.extraNav || []).slice(0, BP.nav ? 5 : 1);
   // אפשר לקבוע בקובץ המבנה אילו טבלאות יופיעו בסרגל התחתון: nav: ['orders', 'customers']
   const navTables = () => BP.nav ? BP.nav.map(id => BP.tables.find(t => t.id === id)).filter(Boolean) : BP.tables.slice(0, 3 - extraNav().length);
   function navHtml(active) {

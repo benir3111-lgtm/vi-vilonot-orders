@@ -1,0 +1,206 @@
+// לו״ז להצעת מחיר: רושמים לכל יום רק את שמות המשפחה. לחיצה על משפחה פותחת הזמנה חדשה על השם שלה,
+// ואחרי הביקור מסמנים בוצע או לא בוצע.
+(function () {
+  'use strict';
+  const h = window.LazyApp && LazyApp.helpers;
+  if (!h) return;
+  const T = 'visits', esc = h.esc;
+  const DAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+  const rows = t => h.rows[t] || [];
+  const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const parse = s => { const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; };
+  const today = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+  const norm = s => String(s || '').trim().replace(/\s+/g, ' ');
+  const custOf = o => rows('customers').find(c => c.id === o.customer) || {};
+  const orderOf = v => (v.order && rows('orders').find(o => o.id === v.order)) || null;
+  const byId = id => rows(T).find(v => v.id === id);
+
+  // הביקורים של היום: מה שנרשם כאן, ועוד הזמנות שכבר נקבע להן ביקור מדידה לאותו יום
+  function visitsOf(day) {
+    const mine = rows(T).filter(v => v.date === day).sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')) || (a.n || 0) - (b.n || 0));
+    const linked = new Set(mine.map(v => v.order).filter(Boolean));
+    const fromOrders = rows('orders').filter(o => o.visit && o.status !== 'לא רלוונטי' && !linked.has(o.id) && ymd(new Date(o.visit)) === day)
+      .map(o => ({ id: o.id, fromOrder: true, order: o.id, name: custOf(o).name || 'לקוח', state: o.visitState || '', time: new Date(o.visit).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) }));
+    return fromOrders.concat(mine);
+  }
+
+  const css = document.createElement('style');
+  css.textContent = `
+  .vs{padding:0}
+  .vs-days{display:flex;gap:8px;overflow-x:auto;margin:12px -16px 0;padding:2px 16px 6px;scrollbar-width:none}
+  .vs-days::-webkit-scrollbar{display:none}
+  .vs-days a{flex:none;display:grid;justify-items:center;gap:2px;min-width:64px;padding:8px 10px;border:1px solid var(--line);border-radius:14px;background:var(--surface);color:var(--text);text-decoration:none;font-weight:700;font-size:14px}
+  .vs-days a.on{background:var(--accent);color:var(--on-accent);border-color:transparent}
+  .vs-days a i{font-style:normal;font-size:12px;opacity:.75}
+  .vs-days label{flex:none;display:grid;place-items:center;min-width:64px;padding:0 10px;border:1px dashed var(--line);border-radius:14px;font-size:13px;color:var(--muted);position:relative;cursor:pointer}
+  .vs-days label input{position:absolute;inset:0;opacity:0;cursor:pointer}
+  .vs-add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:14px}
+  .vs-add input{width:100%;min-width:0;min-height:52px;padding:8px 14px;border:1.5px solid var(--line);border-radius:14px;background:var(--surface);color:inherit;font:inherit;font-size:18px}
+  .vs-add input:focus{border-color:var(--accent);outline:none}
+  .vs-card{display:block;padding:14px 16px;margin:12px 0 0}
+  .vs-head{display:flex;gap:12px;align-items:center}
+  .vs-head>span{flex:none;width:34px;height:34px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-weight:800}
+  .vs-head b{flex:1;min-width:0;font-size:20px;overflow-wrap:anywhere}
+  .vs-head b small{display:block;font-size:15px;font-weight:500;color:var(--muted)}
+  .vs-rm{flex:none;width:44px;height:44px;border:0;background:none;color:var(--muted);display:grid;place-items:center;cursor:pointer}
+  .vs-rm .i{width:20px;height:20px}
+  .vs-open{width:100%;margin-top:12px;justify-content:center}
+  .vs-mark{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+  .vs-mark button{min-height:48px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;font-size:16px;font-weight:700;color:var(--muted);cursor:pointer}
+  .vs-mark button.on{background:#15803D;border-color:#15803D;color:#fff}.vs-mark button.no.on{background:#D11A2A;border-color:#D11A2A}
+  .vs-info{display:block;margin-top:8px;font-size:16px;color:var(--muted)}
+  .vs-acts{display:flex;gap:8px;margin-top:10px}.vs-acts .btn{flex:1 1 0;min-width:0;justify-content:center}
+  .vs-more{margin-top:10px;padding-top:4px;border-top:1px solid var(--line)}.vs-more summary{padding:10px 0;font-size:15px;font-weight:700;color:var(--muted);cursor:pointer}
+  .vs-more input{width:100%;min-height:48px;margin-bottom:8px;padding:8px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:inherit;font:inherit;font-size:16px}
+  .vs-empty{margin:18px 0;text-align:center;color:var(--muted)}
+  .vs-note{margin:8px 0 0;padding:10px 12px;border-radius:12px;background:var(--surface-2,#F4F2EE);font-size:15px}
+  `;
+  document.head.append(css);
+
+  const newHref = v => `#/t/orders/new?status=${encodeURIComponent('הצעת מחיר')}&visitId=${encodeURIComponent(v.id)}`;
+  const markHtml = v => `<div class="vs-mark">
+      <button type="button" class="${v.state === 'yes' ? 'on' : ''}" aria-pressed="${v.state === 'yes'}" data-vs-mark="yes" data-id="${esc(v.id)}" ${v.fromOrder ? 'data-o' : ''}>בוצע</button>
+      <button type="button" class="no ${v.state === 'no' ? 'on' : ''}" aria-pressed="${v.state === 'no'}" data-vs-mark="no" data-id="${esc(v.id)}" ${v.fromOrder ? 'data-o' : ''}>לא בוצע</button>
+    </div>`;
+
+  // הכתובת והטלפון: מה שנרשם כאן, ואם לא נרשם, מהלקוח של ההזמנה
+  function contact(v) {
+    const o = orderOf(v), c = o ? custOf(o) : {};
+    return { address: v.address || [c.address, c.area].filter(Boolean).join(', '), phone: v.phone || c.phone || '' };
+  }
+  function card(v, i) {
+    const o = orderOf(v), p = contact(v);
+    return `<section class="card set vs-card">
+      <div class="vs-head"><span>${i + 1}</span><b>${esc(v.name)}${v.time ? `<small>בשעה <span class="ltr">${esc(v.time)}</span></small>` : ''}</b>
+        ${v.fromOrder ? '' : `<button type="button" class="vs-rm" data-vs-rm="${esc(v.id)}" aria-label="הסרת ${esc(v.name)} מהלו״ז">${h.icon('trash')}</button>`}</div>
+      ${p.address ? `<span class="vs-info">${esc(p.address)}</span>` : ''}
+      ${p.address || p.phone ? `<div class="vs-acts">${p.address ? `<a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent(p.address)}&navigate=yes">${h.icon('map')}ניווט</a>` : ''}${p.phone ? `<a class="btn btn--ghost btn--sm" href="tel:${esc(String(p.phone).replace(/[^\d+]/g, ''))}">${h.icon('phone')}חיוג</a>` : ''}</div>` : ''}
+      ${o ? `<a class="btn btn--ghost vs-open" href="#/t/orders/${esc(o.id)}">${h.icon('file')}להזמנה${o.price ? ' · ' + esc(h.money(o.price)) : ''}</a>`
+        : `<a class="btn btn--primary vs-open" href="${newHref(v)}">${h.icon('plus')}הגעתי, פתיחת הזמנה</a>`}
+      ${markHtml(v)}
+      ${v.fromOrder ? '' : `<details class="vs-more"><summary>${v.address || v.phone ? 'שינוי כתובת וטלפון' : 'הוספת כתובת וטלפון (לא חובה)'}</summary>
+        <input type="text" data-vs-f="address" data-id="${esc(v.id)}" value="${esc(v.address || '')}" placeholder="כתובת ועיר" aria-label="כתובת">
+        <input type="tel" inputmode="tel" dir="ltr" data-vs-f="phone" data-id="${esc(v.id)}" value="${esc(v.phone || '')}" placeholder="טלפון" aria-label="טלפון"></details>`}
+    </section>`;
+  }
+
+  LazyApp.view('visits', params => {
+    const now = today(), first = new Date(now);
+    if (first.getDay() === 6) first.setDate(first.getDate() + 1); // בשבת מתחילים מיום ראשון
+    const day = parse(params.get('d')) ? params.get('d') : ymd(first), d = parse(day);
+    const next = [];
+    for (let i = 0; next.length < 7; i++) { const x = new Date(now); x.setDate(x.getDate() + i); if (x.getDay() !== 6) next.push(x); }
+    const list = visitsOf(day), diff = Math.round((d - now) / 864e5);
+    const label = (diff === 0 ? 'היום · ' : diff === 1 ? 'מחר · ' : '') + `יום ${DAYS[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}`;
+    return `${h.top('לו״ז להצעת מחיר', label)}
+      <div class="vs">
+        <div class="vs-days">${next.map(x => { const k = ymd(x), n = visitsOf(k).length, df = Math.round((x - now) / 864e5); return `<a href="#/x/visits?d=${k}" class="${k === day ? 'on' : ''}">${df === 0 ? 'היום' : df === 1 ? 'מחר' : DAYS[x.getDay()]}<i>${n ? (n === 1 ? 'ביקור 1' : n + ' ביקורים') : `${x.getDate()}.${x.getMonth() + 1}`}</i></a>`; }).join('')}
+          <label>תאריך אחר<input type="date" data-vs-pick value="${esc(day)}" aria-label="בחירת תאריך אחר"></label></div>
+        <form class="vs-add" data-vs-add="${esc(day)}">
+          <input id="vs-name" type="text" autocomplete="off" enterkeyhint="done" placeholder="שם משפחה" aria-label="שם משפחה">
+          <button type="submit" class="btn btn--primary">${h.icon('plus')}הוספה</button>
+        </form>
+        ${list.length ? list.map(card).join('') : '<p class="vs-empty">עוד אין ביקורים ביום הזה. כותבים שם משפחה ולוחצים "הוספה".</p>'}
+        <div style="height:24px"></div>
+      </div>`;
+  });
+
+  const FAIL = 'לא נשמר. בדוק את הקליטה ונסה שוב';
+  const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : undefined);
+
+  document.addEventListener('submit', async e => {
+    const f = e.target.closest('[data-vs-add]');
+    if (!f) return;
+    e.preventDefault();
+    const inp = f.querySelector('input'), names = inp.value.split(/[,\n]/).map(norm).filter(Boolean);
+    if (!names.length || f.dataset.busy) { inp.focus(); return; }
+    f.dataset.busy = '1';
+    let left = names.slice();
+    try {
+      for (const [n, name] of names.entries()) { await h.save(T, { id: uuid(), date: f.dataset.vsAdd, name, n, order: '', state: '' }); left = left.slice(1); }
+    } catch (_) { h.toast(FAIL); }
+    const still = left.join(', ');
+    if (still && left.length === names.length) { delete f.dataset.busy; return; }
+    h.render();
+    const again = document.getElementById('vs-name'); if (again) { again.value = still; again.focus(); }
+  });
+
+  let saving = Promise.resolve();
+  document.addEventListener('change', e => {
+    const el = e.target.closest('[data-vs-f]');
+    if (el) {
+      saving = saving.then(async () => {
+        const v = byId(el.dataset.id); if (!v) return;
+        try { await h.save(T, { ...v, [el.dataset.vsF]: norm(el.value) }); }
+        catch (_) { h.toast(FAIL); return; }
+        // מציירים שוב רק כשיוצאים מהשדות, כדי לא לסגור אותם באמצע
+        setTimeout(() => { if (!location.hash.startsWith('#/x/visits') || (document.activeElement && document.activeElement.matches('input,textarea'))) return; const y = window.scrollY; h.render(); window.scrollTo(0, y); }, 150);
+      });
+      return;
+    }
+    const p = e.target.closest('[data-vs-pick]');
+    if (p && p.value) location.hash = '#/x/visits?d=' + p.value;
+  });
+
+  document.addEventListener('click', async e => {
+    const m = e.target.closest('[data-vs-mark]');
+    if (m) {
+      const isOrder = m.hasAttribute('data-o'), v = m.dataset.vsMark;
+      const r = isOrder ? rows('orders').find(o => o.id === m.dataset.id) : byId(m.dataset.id);
+      if (!r || m.disabled) return;
+      m.disabled = true;
+      const key = isOrder ? 'visitState' : 'state', to = r[key] === v ? '' : v;
+      try { await h.save(isOrder ? 'orders' : T, { ...r, [key]: to }); const y = window.scrollY; h.render(); window.scrollTo(0, y); if (to) h.toast(to === 'yes' ? 'סומן: בוצע' : 'סומן: לא בוצע'); }
+      catch (_) { m.disabled = false; h.toast(FAIL); }
+      return;
+    }
+    const rm = e.target.closest('[data-vs-rm]');
+    if (rm) {
+      const r = byId(rm.dataset.vsRm); if (!r) return;
+      const copy = { ...r };
+      try { await h.remove(T, r.id); h.render(); h.toast(`${copy.name} ירד מהלו״ז`, async () => { try { await h.save(T, copy); h.render(); } catch (_) { h.toast(FAIL); } }); }
+      catch (_) { h.toast(FAIL); }
+    }
+  });
+
+  // הטופס של ההזמנה החדשה נפתח עם שם המשפחה. אחרי השמירה ההזמנה נקשרת לביקור
+  const visitIn = url => { const q = /#\/t\/orders\/new\?(.*)$/.exec(url || ''); return q ? new URLSearchParams(q[1]).get('visitId') : ''; };
+  window.addEventListener('hashchange', async e => {
+    const id = visitIn(e.oldURL), m = /#\/t\/orders\/([^/?]+)$/.exec(e.newURL || '');
+    if (!id || !m || m[1] === 'new') return;
+    const v = byId(id), o = rows('orders').find(x => x.id === m[1]);
+    if (!v || !o || orderOf(v) || Date.now() - new Date(o.created_at || 0) > 60000) return; // רק הזמנה שנשמרה עכשיו
+    try { await h.save(T, { ...v, order: o.id });
+      const c = rows('customers').find(x => x.id === o.customer);
+      if (c && (v.address && !c.address || v.phone && !c.phone)) await h.save('customers', { ...c, address: c.address || v.address || '', phone: c.phone || v.phone || '' });
+      decorate(); } catch (_) { h.toast('ההזמנה נשמרה, אבל לא נקשרה ללו״ז'); }
+  });
+
+  function decorate() {
+    const id = visitIn(location.hash), inp = id && document.getElementById('vi-cp-name');
+    if (inp && !inp.dataset.vs) {
+      inp.dataset.vs = '1';
+      const v = byId(id);
+      if (v) {
+        if (!inp.value) { inp.value = v.name; inp.dispatchEvent(new Event('input', { bubbles: true })); }
+        const ph = document.getElementById('vi-cp-phone'); if (ph && !ph.value) ph.value = v.phone || '';
+        const c = rows('customers').find(x => norm(x.name) === norm(inp.value));
+        if (c) {
+          const p = document.createElement('p'); p.className = 'vs-note';
+          p.textContent = `כבר יש לקוח בשם ${c.name}${c.area ? ' · ' + c.area : ''}, וההזמנה תירשם עליו. אם זו משפחה אחרת, מוסיפים שם פרטי או עיר ליד השם.`;
+          inp.closest('.vi-cp').append(p);
+        }
+      }
+    }
+    // בדף של ההזמנה: מסמנים בוצע או לא בוצע בלי לחזור ללו״ז
+    const m = /^#\/t\/orders\/([^/?]+)$/.exec(location.hash);
+    const v = m && rows(T).find(x => x.order === m[1]), host = document.querySelector('#app .app');
+    if (v && host && !host.querySelector('.vs-on-order') && host.querySelector('dl.fields, .fields')) {
+      const s = document.createElement('section'); s.className = 'card set vs-on-order';
+      s.innerHTML = `<h3>הביקור להצעת מחיר</h3>${markHtml(v)}<a class="btn btn--ghost vs-open" style="margin-top:8px" href="#/x/visits?d=${esc(v.date)}">${h.icon('calendar')}חזרה ללו״ז</a>`;
+      host.querySelector('.fields').before(s);
+    }
+  }
+  new MutationObserver(decorate).observe(document.getElementById('app'), { childList: true, subtree: true });
+  decorate();
+})();
