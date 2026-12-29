@@ -79,6 +79,7 @@
     railDraw = setTimeout(() => {
       if (!onLz() || !document.querySelector('.rails')) return;
       const el = document.activeElement, box = el && el.closest('[data-rail]'), y = window.scrollY;
+      if (el && el.closest('[data-rl-addr]')) { redrawRails(day); return; } // ממתינים שיסיים לכתוב כתובת
       if (el && el.closest('[data-lz-form]')) return; // באמצע מילוי טופס לא נוגעים במסך
       flushRails(day);
       const at = box && el.dataset.r && [box.dataset.rail, el.dataset.r, el.selectionStart];
@@ -87,7 +88,105 @@
       if (back) { back.focus({ preventScroll: true }); try { back.setSelectionRange(at[2], at[2]); } catch (_) {} }
     }, 350);
   }
-  const runAuto = (id, chosen) => { const r = railRow(id); return r ? autoRail(id, chosen).catch(() => h.toast('המסילות לא נשמרו. בדוק את הקליטה ונסה שוב')).then(() => redrawRails(r.date)) : null; };
+  const runAuto = (id, chosen) => {
+    const r = railRow(id); if (!r) return null;
+    return autoRail(id, chosen).catch(() => h.toast('המסילות לא נשמרו. בדוק את הקליטה ונסה שוב')).then(async () => {
+      const now = railRow(id), ask = railAsk[id];
+      if (!now || (ask && ask.options && !now.len)) return; // קודם בוחרים למי הכוונה
+      // הטקסט המקורי, כי אולי נכתבה בו גם כתובת, והמילוי האוטומטי משאיר רק את השם
+      const job = await toJobs(r.date, famKey(r.who) === famKey(now.who) ? r.who : now.who, now.ord, id);
+      if (job) h.toast(`${famKey(job.name)}: נכנס גם להתקנות${noAddr(job) ? '. חסרה כתובת' : ', עם הכתובת'}`);
+    }).catch(() => h.toast('המשפחה לא נכנסה להתקנות. בדוק את הקליטה ונסה שוב')).then(() => redrawRails(r.date));
+  };
+  // ---------- כל משפחה שנרשמה במסילות נכנסת לבד גם להתקנות של אותו יום, עם הכתובת ----------
+  const clean = s => String(s || '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\s+/g, ' ').trim();
+  const famKey = who => (window.ViRails ? ViRails.wordsOf(who).join(' ') : '');
+  const street = j => (window.ViRoute ? ViRoute.parse(j).street : j.address);
+  const sameFam = (key, name) => {
+    const P = window.ViVoiceParse, a = key.split(' '), b = famKey(name).split(' ').filter(Boolean); if (!key || !b.length) return false;
+    const f = P && P.findNames([{ name: key }], b)[0];
+    return Boolean(f && f.score >= 0.72 && f.used.length >= Math.min(a.length, b.length));
+  };
+  const autoJob = (day, name) => rows(JOBS).find(j => j.date === day && j.auto && !j.done && sameFam(famKey(name), j.name));
+  // הלקוח שמאחורי השם: לפי ההזמנה שממנה באו המסילות, ואם אין, לפי שם זהה. בספק לא מנחשים
+  function railCust(key, ord) {
+    const o = ord && rows('orders').find(x => x.id === ord); if (o) return custOf(o);
+    const P = window.ViVoiceParse, w = key.split(' ');
+    const hit = P ? P.findNames(rows('customers'), w).filter(f => f.sure && f.score >= 0.9 && f.used.length >= Math.min(w.length, P.nameParts(f.row.name).length)) : [];
+    if (hit.length < 2) return hit.length ? hit[0].row : {};
+    const live = hit.filter(f => rows('orders').some(x => x.customer === f.row.id && !x.installDone && !['שולם', 'לא רלוונטי'].includes(x.status)));
+    return live.length === 1 ? live[0].row : {};
+  }
+  const isNorth = c => /\(\s*רחלי/.test(c.name || ''); // רחלי מתקינה לבד
+  // אם אין כתובת אצל הלקוח: אולי כבר היינו שם. רק כשהשם זהה, הכתובת אחת, והעיר לא סותרת
+  function pastJob(key, c) {
+    const city = t => (window.ViRoute ? ViRoute.parse({ address: 'א 1', city: t }).city : t), seen = {};
+    rows(JOBS).filter(j => famKey(j.name) === key && street(j)).forEach(j => {
+      const p = ViRoute.parse(j); if (c.area && p.city && city(c.area) !== p.city) return;
+      seen[p.street + p.num] = j;
+    });
+    const all = Object.values(seen); return all.length === 1 ? all[0] : null;
+  }
+  function jobData(key, ord, raw) {
+    const c = railCust(key, ord), nm = clean(c.name).replace(/\([^)]*\)?/g, '').trim() || key;
+    const d = { name: /^משפח/.test(nm) ? nm : 'משפחת ' + nm, address: clean(c.address), city: clean(c.area), phone: clean(c.phone), phone2: '', floor: '', apt: '' };
+    if (/רחוב|רח['׳]|שבט|שדרות|סמטת|קומה|דירה|0\d[\d-]{8,}/.test(raw) && street({ name: raw })) return { ...d, name: raw, address: '', city: ViRoute.parse({ name: raw }).city ? '' : d.city, phone: /0\d[\d-]{8,}/.test(raw) ? '' : d.phone }; // הכול נכתב בשורת השם
+    const p = !d.address && pastJob(key, c);
+    if (p) return { ...d, name: clean(p.name), address: clean(p.address), city: clean(p.city) || (ViRoute.parse(p).city ? '' : d.city), phone: clean(p.phone) || (/\d{7}|\d-\d{3}/.test(p.name) ? '' : d.phone), phone2: clean(p.phone2), floor: p.floor || '', apt: p.apt || '' };
+    return d;
+  }
+  let linkQueue = Promise.resolve();
+  // מחזיר את המשימה שנוצרה, או null אם אין מה להוסיף
+  function toJobs(day, who, ord, railId) {
+    const work = async () => {
+      const key = famKey(who), r = railId && railRow(railId);
+      const old = r && r.job && rows(JOBS).find(j => j.id === r.job && j.auto && !j.done && j.fromRail !== key);
+      const orphan = old && !railsOf(day).some(x => famKey(x.who) === old.fromRail) ? old : null; // השם במסילה הוחלף
+      const c = key ? railCust(key, ord) : {};
+      if (!key || day < ymd(new Date()) || isNorth(c) || baseJobs(day).some(j => j !== orphan && j.id !== (orphan || {}).id && sameFam(key, j.name))) {
+        if (orphan) await h.remove(JOBS, orphan.id);
+        // כבר בהתקנות בלי כתובת, ועכשיו היא נכתבה ליד השם
+        const have = key && day >= ymd(new Date()) && rows(JOBS).find(j => j.date === day && j.auto && !j.done && j.fromRail === key), d = have && !street(have) && jobData(key, ord, clean(who));
+        if (d && street(d)) { if (window.ViRoute) ViRoute.fresh = day; return h.save(JOBS, { ...have, ...d }); }
+        return null;
+      }
+      const d = jobData(key, ord, clean(who));
+      const row = orphan ? { ...orphan, ...d, ...(orphan.typed && !d.address ? { address: orphan.address } : {}), fromRail: key }
+        : { id: uuid(), date: day, done: false, order: Date.now(), time: '', task: 'התקנה', auto: true, fromRail: key, ...d };
+      const job = await h.save(JOBS, row);
+      if (railId && railRow(railId)) await setRail(railId, { job: job.id });
+      if (window.ViRoute) ViRoute.fresh = day;
+      return job;
+    };
+    const p = linkQueue.then(work); linkQueue = p.catch(() => {}); return p;
+  }
+  // הכתובת נכתבת פעם אחת: נשמרת בהתקנה, וגם בכרטיס הלקוח לפעם הבאה
+  async function setAddr(day, key, text) {
+    let phone = ''; text = clean(text).replace(/(?:\+?972[- ]?|0)\d[\d -]{6,}\d/, m => { phone = m.trim(); return ' '; }).replace(/\s+/g, ' ').replace(/^[\s,]+|[\s,]+$/g, '');
+    if (!text && !phone) return;
+    const j = baseJobs(day).find(x => sameFam(key, x.name)); if (!j) return;
+    const o = j.orderId && rows('orders').find(x => x.id === j.orderId), r = railsOf(day).find(x => famKey(x.who) === key && x.ord);
+    const c = o ? custOf(o) : railCust(key, r && r.ord);
+    if (j.kind === 'job') { const cur = rows(JOBS).find(x => x.id === j.id), own = window.ViRoute && ViRoute.parse({ address: text }).city; await h.save(JOBS, { ...cur, address: text || cur.address, typed: true, ...(own ? { city: '' } : {}), ...(phone && !cur.phone ? { phone } : {}) }); }
+    if (c.id) await h.save('customers', { ...c, ...(text && !c.address ? { address: text } : {}), ...(phone && !c.phone ? { phone } : {}) });
+    if (window.ViRoute) ViRoute.fresh = day;
+  }
+  // כל המשפחות שבמסילות של היום, ומה המצב שלהן בהתקנות
+  function railFams(day) {
+    const out = {};
+    railsOf(day).forEach(r => { const k = famKey(r.who); if (k && !out[k]) out[k] = { key: k, id: r.id, who: r.who, ord: r.ord }; else if (k && r.ord) out[k].ord = out[k].ord || r.ord; });
+    const jobs = baseJobs(day);
+    return Object.values(out).filter(f => !isNorth(railCust(f.key, f.ord))).map(f => ({ ...f, job: jobs.find(j => sameFam(f.key, j.name)) }));
+  }
+  const noAddr = j => !street(j);
+  function linkHtml(day) {
+    const fams = railFams(day), past = day < ymd(new Date()), inn = fams.filter(f => f.job), out = past ? [] : fams.filter(f => !f.job);
+    if (!inn.length && !out.length) return '';
+    return `<div class="rl">${inn.length ? `<b>נכנסו גם להתקנות של היום הזה</b>${inn.map(f => (noAddr(f.job) && !f.job.done && !past
+      ? `<label class="rl__f"><span>${esc(f.key)}: <i>חסרה כתובת${f.job.city ? ` ב${esc(f.job.city)}` : ''}</i></span><input data-rl-addr="${esc(f.key)}" data-day="${esc(day)}" placeholder="רחוב, מספר, קומה, דירה, טלפון" autocomplete="off"></label>`
+      : `<div class="rl__ok">${h.icon('check')}<span>${esc(f.key)}${place(f.job) ? ' · ' + esc(place(f.job)) : ''}</span></div>`)).join('')}` : ''}
+      ${out.length ? `<p>עוד לא בהתקנות: ${out.map(f => esc(f.key)).join(', ')}</p><button type="button" class="btn btn--primary" style="width:100%" data-rl-in="${esc(day)}">${h.icon('calendar')}להכניס גם להתקנות</button>` : ''}</div>`;
+  }
   const railsOf = day => rows(RAILS).filter(r => r.date === day).map(r => ({ ...r, ...drafts[r.id] })).sort((a, b) => (a.order || 0) - (b.order || 0));
   const num = v => parseFloat(String(v || '').replace(',', '.')) || 0;
   const esc = h.esc;
@@ -213,6 +312,9 @@
         .rail__chk{width:36px;height:36px;border:1.5px solid var(--line);border-radius:50%;background:var(--surface);display:grid;place-items:center;cursor:pointer;color:transparent}
         .rail__chk .i{width:20px;height:20px}
         .rail.ok .rail__chk{background:var(--c-green,#16a34a);border-color:transparent;color:#fff}
+        .rl{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:grid;gap:8px;font-size:16px}.rl p{margin:0}.rl i{font-style:normal;color:#D11A2A;font-weight:700}
+        .rl__ok{display:flex;gap:8px;align-items:flex-start}.rl__ok .i{flex:none;width:20px;height:20px;color:var(--c-green,#16a34a)}.rl__f span{display:block;margin:0 0 4px;font-weight:700}
+        .rl__f input{width:100%;min-height:48px;padding:6px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;font-size:16px}.rl__f input:focus{border-color:var(--accent);outline:none}
         .rail__rm{width:24px;height:40px;border:0;background:none;color:var(--muted);font-size:22px;cursor:pointer}
       </style>
       <div class="lz">
@@ -278,6 +380,7 @@
         <button type="button" class="rail__rm" data-rail-rm aria-label="מחיקת השורה">×</button>
       </div>${railNote(r)}`).join('')}<datalist id="rail-names">${names}</datalist>` : '<p class="muted" style="margin:0 0 10px">כותבים שם של לקוח, והמסילות שלו נכנסות לבד לפי הרוחב שבהזמנה.</p>'}
       <button type="button" class="btn btn--ghost btn--sm" style="margin-top:8px" data-rail-add="${esc(day)}">${h.icon('plus')}עוד מסילה</button>
+      ${linkHtml(day)}
     </section>`;
   }
 
@@ -387,7 +490,7 @@
   function parts(day) {
     // כל משפחה נטו: שם, כתובת, טלפון ומה עושים. הקישור לכל היום נשלח פעם אחת, בהודעה משלו
     const all = jobsOf(day), dl = dayLink(day), rl = railLines(day);
-    const out = all.map((j, i) => ({ id: j.id, done: j.done, label: j.name || 'משימה', html: `${i + 1}. ${j.name ? RED.html(RED.name(j.name), esc) : 'משימה'}`, text: jobLines(j).join('\n') })).filter(x => !x.done);
+    const out = all.map((j, i) => ({ id: j.id, done: j.done, label: j.name || 'משימה', html: `${i + 1}. ${j.name ? RED.html(RED.name(j.name), esc) : 'משימה'}${j.auto && noAddr(j) ? ' <span class="red">(חסרה כתובת)</span>' : ''}`, text: jobLines(j).join('\n') })).filter(x => !x.done);
     if (dl.length && out.length) out.unshift({ id: 'route', label: 'קישור למסלול ולסימון וי', html: 'קישור למסלול ולסימון וי', text: [`*לו״ז ל${dayLabel(parseYmd(day)).replace(/^היום · |^מחר · /, '')}*`, ...dl].join('\n') });
     if (rl.length) out.push({ id: 'rails', label: 'מסילות להכין', html: 'מסילות להכין', text: rl.join('\n') });
     return out;
@@ -448,6 +551,7 @@
     base: baseJobs, flush: flushRails, rails: () => rows(RAILS).map(r => ({ ...r, ...drafts[r.id] })), installer, editing: () => Boolean(editing),
     saveInstaller: patch => h.save(SET, { ...(installer().id ? installer() : { id: uuid() }), ...patch }),
     anySent: day => Object.values(sentAll()[day] || {}).some(x => Object.keys(x).length),
+    toJobs, autoJob,
     has: day => jobsOf(day).some(j => !j.done) || railsOf(day).some(r => r.len || r.who),
     steps: (day, to) => { if (to) sendTo = to; return `<div data-lz-steps="${esc(day)}">${stepsHtml(day)}</div>`; },
     message, phone: () => installer().phone || '',
@@ -468,6 +572,13 @@
       const rid = rin.closest('[data-rail]').dataset.rail;
       setRail(rid, railEdit(rin));
       if (rin.dataset.r === 'who') runAuto(rid);
+      return;
+    }
+    const ad = e.target.closest('[data-rl-addr]');
+    if (ad) {
+      if (!ad.value.trim()) return;
+      try { await setAddr(ad.dataset.day, ad.dataset.rlAddr, ad.value); h.toast(`הכתובת של ${ad.dataset.rlAddr} נשמרה`); if (document.activeElement === ad) ad.blur(); redrawRails(ad.dataset.day); }
+      catch (_) { h.toast('הכתובת לא נשמרה. בדוק את הקליטה ונסה שוב'); }
       return;
     }
     const gl = e.target.closest('[data-lz-grplink]');
@@ -497,6 +608,13 @@
       h.render(); setTimeout(() => { const ins = document.querySelectorAll('[data-r="who"]'); ins[ins.length - 1]?.focus(); }, 0);
       return;
     }
+    const rin = t.closest('[data-rl-in]');
+    if (rin) {
+      const day = rin.dataset.rlIn; flushRails(day); rin.disabled = true; let n = 0;
+      try { for (const f of railFams(day).filter(x => !x.job)) if (await toJobs(day, f.who, f.ord, f.id)) n++; h.toast(n === 1 ? 'משפחה אחת נכנסה להתקנות' : `${n} משפחות נכנסו להתקנות`); }
+      catch (_) { h.toast('לא הכול נשמר. בדוק את הקליטה ונסה שוב'); }
+      const y = window.scrollY; h.render(); window.scrollTo(0, y); return;
+    }
     const od = t.closest('[data-lz-odone]');
     if (od) {
       const o = rows('orders').find(x => x.id === od.dataset.lzOdone);
@@ -513,7 +631,11 @@
     const rok = t.closest('[data-rail-ok]');
     if (rok) { const r = rows(RAILS).find(x => x.id === rok.closest('[data-rail]').dataset.rail); if (r) { flushRails(r.date); const to = !({ ...r, ...drafts[r.id] }).done; await setRail(r.id, { done: to, doneAt: to ? new Date().toISOString() : '' }); h.render(); } return; }
     const rrm = t.closest('[data-rail-rm]');
-    if (rrm) { const id = rrm.closest('[data-rail]').dataset.rail, gone = railRow(id); if (gone && gone.done && window.ViParts) ViParts.freeze(); delete drafts[id]; await h.remove(RAILS, id); h.render(); return; }
+    if (rrm) { const id = rrm.closest('[data-rail]').dataset.rail, gone = railRow(id); if (gone && gone.done && window.ViParts) ViParts.freeze();
+      const k = gone && famKey(gone.who), j = k && !railsOf(gone.date).some(x => x.id !== id && famKey(x.who) === k) && rows(JOBS).find(x => x.date === gone.date && x.auto && !x.done && x.fromRail === k);
+      delete drafts[id]; await h.remove(RAILS, id);
+      if (j && confirm(`להוריד את ${k} גם מההתקנות של היום הזה?`)) await h.remove(JOBS, j.id);
+      h.render(); return; }
     if (t.closest('[data-lz-new]')) { editing = 'new'; h.render(); setTimeout(() => document.getElementById('lz-name-0')?.focus(), 0); return; }
     if (t.closest('[data-lz-cancel]')) { editing = null; h.render(); return; }
     const ed = t.closest('[data-lz-edit]');
@@ -554,8 +676,12 @@
       const old = form.dataset.lzForm !== 'new' && rows(JOBS).find(x => x.id === form.dataset.lzForm);
       sv.disabled = true;
       try {
-        if (old) await h.save(JOBS, { ...old, ...list[0] });
-        else { const base = Date.now(); for (let n = 0; n < list.length; n++) await h.save(JOBS, { id: uuid(), date: sv.dataset.lzSave, done: false, order: base + n, ...list[n] }); }
+        if (old) await h.save(JOBS, { ...old, ...list[0], auto: '' });
+        else { const base = Date.now(); for (let n = 0; n < list.length; n++) {
+          // משפחה שכבר נכנסה לבד מהמסילות: מעדכנים אותה, ולא מוסיפים פעם שנייה
+          const was = autoJob(sv.dataset.lzSave, list[n].name), filled = Object.fromEntries(Object.entries(list[n]).filter(x => x[1]));
+          await h.save(JOBS, was ? { ...was, ...filled, auto: '' } : { id: uuid(), date: sv.dataset.lzSave, done: false, order: base + n, ...list[n] });
+        } }
         if (window.ViRoute) ViRoute.fresh = sv.dataset.lzSave;
         editing = null; h.render(); h.toast(list.length > 1 ? `${list.length} התקנות נשמרו` : 'המשימה נשמרה');
       } catch (err) { h.toast(err.message || 'השמירה נכשלה'); sv.disabled = false; }

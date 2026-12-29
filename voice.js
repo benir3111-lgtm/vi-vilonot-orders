@@ -93,12 +93,25 @@
         const undo = await ViPad.put(d); goTo = '#/x/fadi?id=' + d.id; return undo;
       } },
     rail: { title: () => 'מסילה להכין', icon: 'wrench', fields: [['who', 'שם', 'text', null, true], ['len', 'אורך (מטר)', 'money', null, true], DATE],
-      run: v => add('rail_prep', { date: v.date, len: String(v.len).trim(), qty: '1', who: v.who, done: false, order: Date.now() }) },
+      run: async v => {
+        const undo = await add('rail_prep', { date: v.date, len: String(v.len).trim(), qty: '1', who: v.who, done: false, order: Date.now() });
+        let job = null; try { job = window.ViInstall && await ViInstall.toJobs(v.date, v.who); } catch (_) {} // המשפחה נכנסת גם להתקנות
+        return async () => { await undo(); if (job && rows('install_jobs').some(j => j.id === job.id && j.auto)) await h.remove('install_jobs', job.id); };
+      } },
     install: { title: v => (v.order ? 'קביעת התקנה' : 'משימה בלו״ז'), icon: 'calendar', fields: [['order', 'הזמנה', 'select', () => [['', 'בלי הזמנה, רק משימה בלו״ז']].concat(orderOpts())], ['name', 'מי / איפה', 'text', null, v => !v.order, v => !v.order], DATE, ['time', 'שעה', 'time', null, v => Boolean(v.order)], ['task', 'מה לעשות', 'text', null, false, v => !v.order]],
       hint: v => { const o = by('orders', v.order); return o && o.install ? `כרגע קבוע ל${dayTxt(o.install)} ${timeTxt(o.install)}. זה יוחלף` : ''; },
-      run: v => {
-        if (v.order) return patch('orders', v.order, () => ({ install: iso(v.date, v.time), installDone: false }));
+      run: async v => {
+        if (v.order) {
+          const undo = await patch('orders', v.order, () => ({ install: iso(v.date, v.time), installDone: false }));
+          // אם המשפחה כבר נכנסה מהמסילות, ההתקנה מההזמנה באה במקומה
+          const dup = window.ViInstall && ViInstall.autoJob(v.date, custName(by('orders', v.order)));
+          if (!dup) return undo;
+          await h.remove('install_jobs', dup.id);
+          return async () => { await undo(); await h.save('install_jobs', dup); const tr = rows('_trash').find(x => x.row && x.row.id === dup.id); if (tr) await h.remove('_trash', tr.id); };
+        }
         const c = rows('customers').find(x => (x.name || '').trim() === String(v.name).trim()) || {};
+        const was = window.ViInstall && ViInstall.autoJob(v.date, v.name); // כבר נכנסה מהמסילות
+        if (was) return patch('install_jobs', was.id, () => ({ auto: '', ...(v.time ? { time: v.time } : {}), ...(v.task ? { task: v.task } : {}), ...(v.city ? { city: v.city } : {}) }));
         return add('install_jobs', { date: v.date, done: false, order: Date.now(), name: v.name, address: c.address || '', city: v.city || c.area || '', phone: c.phone || '', time: v.time || '', task: v.task || '' });
       } },
     visit: { title: () => 'ביקור מדידה', icon: 'calendar', fields: [ORDER, DATE, ['time', 'שעה', 'time', null, true]],
