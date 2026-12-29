@@ -20,8 +20,11 @@
     const mine = rows(T).filter(v => v.date === day).sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')) || (a.n || 0) - (b.n || 0));
     const linked = new Set(mine.map(v => v.order).filter(Boolean));
     const fromOrders = rows('orders').filter(o => o.visit && o.status !== 'לא רלוונטי' && !linked.has(o.id) && ymd(new Date(o.visit)) === day)
-      .map(o => ({ id: o.id, fromOrder: true, order: o.id, name: custOf(o).name || 'לקוח', state: o.visitState || '', time: new Date(o.visit).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) }));
-    return fromOrders.concat(mine).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
+      .map(o => ({ id: o.id, fromOrder: true, order: o.id, name: custOf(o).name || 'לקוח', pos: o.visitPos, state: o.visitState || '', time: new Date(o.visit).toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' }) }));
+    const list = fromOrders.concat(mine).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
+    // סדר שנקבע ביד קודם לשעות, ומי שנוסף אחר כך נכנס בסוף. הסדר נשמר עם התאריך, כך שביקור שעבר יום לא גורר מקום ישן
+    const at = v => { const m = String(v.pos || '').split('#'); return m[0] === day && m[1] ? +m[1] : 1e6; };
+    return list.map((v, i) => [at(v), i, v]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
   }
 
   const css = document.createElement('style');
@@ -68,6 +71,16 @@
   .vs-pr .vs-bad input{border-color:#D11A2A}.vs-pr em{font-style:normal;font-size:15px;font-weight:700;color:#D11A2A}
   .vs-pacts{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:10px}.vs-pacts .btn{justify-content:center}
   .vs-note1{display:block;margin-top:8px;padding:10px 12px;border-radius:12px;background:var(--surface-2,#F4F2EE);font-size:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+  .vs-obtn{width:100%;margin-top:10px;justify-content:center}
+  .vs-order{display:block;margin:12px 0 0;padding:16px}.vs-order h3{margin:0 0 4px;font-size:19px}.vs-order>p{margin:0 0 12px;font-size:16px;color:var(--muted)}
+  .vs-order ol{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+  .vs-order li{display:flex;align-items:center;gap:10px;min-height:64px;padding:6px 10px;border:1.5px solid var(--line);border-radius:16px;background:var(--surface);touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab;position:relative}
+  .vs-order li.drag{z-index:5;border-color:var(--accent);box-shadow:0 10px 24px rgba(0,0,0,.18);cursor:grabbing}
+  .vs-order li>span{flex:none;width:32px;height:32px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-weight:800}
+  .vs-order li b{flex:1;min-width:0;font-size:18px;overflow-wrap:anywhere;line-height:1.25}.vs-order li small{display:block;font-size:14px;font-weight:500;color:var(--muted)}
+  .vs-order li button{flex:none;width:44px;height:44px;padding:0;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);display:grid;place-items:center;cursor:pointer}
+  .vs-order li button:disabled{opacity:.3}.vs-order li svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+  .vs-order li .vs-grip{flex:none;color:var(--muted)}
   .vs-empty{margin:18px 0;text-align:center;color:var(--muted)}
   .vs-note{margin:8px 0 0;padding:10px 12px;border-radius:12px;background:var(--surface-2,#F4F2EE);font-size:15px}
   `;
@@ -171,6 +184,86 @@
     if (go !== shownDay) { window.addEventListener('hashchange', () => setTimeout(done, 0), { once: true }); location.hash = '#/x/visits?d=' + go; } else done();
   });
 
+  // ---------- שינוי סדר הלקוחות ----------
+  let ord = null; // { day, ids } כל עוד מסדרים
+  const svg = (d, c) => `<svg viewBox="0 0 24 24" aria-hidden="true"${c ? ` class="${c}"` : ''}><path d="${d}"/></svg>`;
+  function orderHtml(day) {
+    const list = visitsOf(day), by = {}; list.forEach(v => { by[v.id] = v; });
+    ord.ids = ord.ids.filter(id => by[id]).concat(list.map(v => v.id).filter(id => !ord.ids.includes(id)));
+    const n = ord.ids.length;
+    // data-lz-form: כל עוד מסדרים, הרענון האוטומטי מחכה
+    return `<section class="card set vs-order" data-lz-form="order"><h3>שינוי סדר</h3><p>גוררים משפחה למקום שרוצים, או לוחצים על החצים.</p>
+      <ol>${ord.ids.map((id, i) => { const v = by[id], p = contact(v).address; return `<li data-id="${esc(id)}">${svg('M5 9h14M5 15h14', 'vs-grip')}<span>${i + 1}</span><b>${esc(v.name)}${v.time || p ? `<small>${v.time ? `<span class="ltr">${esc(v.time)}</span>${p ? ' · ' : ''}` : ''}${esc(p)}</small>` : ''}</b>
+        <button type="button" data-vs-up aria-label="${esc(v.name)} למעלה" ${i ? '' : 'disabled'}>${svg('M6 15l6-6 6 6')}</button><button type="button" data-vs-down aria-label="${esc(v.name)} למטה" ${i < n - 1 ? '' : 'disabled'}>${svg('M6 9l6 6 6-6')}</button></li>`; }).join('')}</ol>
+      <div class="vs-pacts"><button type="button" class="btn btn--primary" data-vs-osave>${h.icon('check')}שמירת הסדר</button><button type="button" class="btn btn--ghost" data-vs-oclose>ביטול</button></div></section>`;
+  }
+  // אחרי הזזה: מספרים וחצים לפי המקום החדש
+  function renum(ol) {
+    const li = [...ol.children]; if (ord) ord.ids = li.map(x => x.dataset.id);
+    li.forEach((x, i) => { x.querySelector(':scope>span').textContent = i + 1; x.querySelector('[data-vs-up]').disabled = !i; x.querySelector('[data-vs-down]').disabled = i === li.length - 1; });
+  }
+  document.addEventListener('pointerdown', e => {
+    const li = e.target.closest && e.target.closest('.vs-order li');
+    if (!li || !ord || ord.busy || e.target.closest('button') || e.button || !e.isPrimary) return;
+    e.preventDefault();
+    const ol = li.parentNode, id = e.pointerId; let y = e.clientY, raf = 0;
+    const grab = y - li.getBoundingClientRect().top; let shift = 0;
+    li.classList.add('drag');
+    // מזיזים את השכנים ולא את השורה שמחזיקים, כדי שהגרירה לא תיקטע
+    const place = () => {
+      const top = () => li.getBoundingClientRect().top - shift; // המקום האמיתי ברשימה
+      for (let go = true; go;) {
+        go = false; const t = y - grab, H = li.offsetHeight, p = li.previousElementSibling, n = li.nextElementSibling;
+        if (p && t < top() - (p.offsetHeight + 8) / 2) { li.after(p); go = true; }
+        else if (n && t > top() + (n.offsetHeight + 8) / 2) { li.before(n); go = true; }
+        if (!H) return;
+      }
+      const s = y - grab - top(); shift = s; li.style.transform = `translateY(${s}px)`;
+    };
+    const tick = () => { // ליד הקצה המסך נגלל לבד
+      const v = y < 90 ? -8 : y > window.innerHeight - 130 ? 8 : 0, b = window.scrollY;
+      if (v) { const r = ol.getBoundingClientRect(); if (v < 0 ? r.top < 90 : r.bottom > window.innerHeight - 130) window.scrollBy(0, v); if (window.scrollY !== b) place(); }
+      raf = requestAnimationFrame(tick);
+    };
+    const mv = x => { if (x.pointerId !== id) return; y = x.clientY; place(); };
+    const end = x => {
+      if (x.pointerId !== id) return;
+      cancelAnimationFrame(raf); li.classList.remove('drag'); li.style.transform = '';
+      ['pointermove', 'pointerup', 'pointercancel'].forEach((k, i) => window.removeEventListener(k, i ? end : mv));
+      if (ol.isConnected) renum(ol);
+    };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+    raf = requestAnimationFrame(tick);
+  });
+  async function savePos(list) { // list: [{id, order, pos}]
+    const out = await Promise.allSettled(list.map(x => {
+      const t = x.order ? 'orders' : T, k = x.order ? 'visitPos' : 'pos', r = rows(t).find(q => q.id === x.id);
+      return !r || (r[k] || '') === x.pos ? null : h.save(t, { ...r, [k]: x.pos });
+    }));
+    if (out.some(x => x.status === 'rejected')) throw new Error('order');
+  }
+  document.addEventListener('click', async e => {
+    const t = e.target; if (!t.closest || !t.closest('.vs')) return;
+    if (t.closest('[data-vs-oopen]')) { ord = { day: shownDay, ids: visitsOf(shownDay).map(v => v.id) }; paste = null; h.render(); const b = document.querySelector('.vs-order'); if (b && b.getBoundingClientRect().top < 0) b.scrollIntoView(); return; }
+    if (!ord || ord.busy) return;
+    if (t.closest('[data-vs-oclose]')) { ord = null; again(); return; }
+    const a = t.closest('[data-vs-up],[data-vs-down]');
+    if (a) {
+      const li = a.closest('li'), up = a.hasAttribute('data-vs-up'), o = up ? li.previousElementSibling : li.nextElementSibling;
+      if (o) { if (up) li.after(o); else li.before(o); renum(li.parentNode); if (!a.disabled) a.focus(); }
+      return;
+    }
+    const sv = t.closest('[data-vs-osave]'); if (!sv) return;
+    const { day, ids } = ord, was = visitsOf(day), now = ids.filter(id => was.some(v => v.id === id));
+    if (now.join() === was.map(v => v.id).join()) { ord = null; again(); return; }
+    ord.busy = true; sv.disabled = true;
+    const before = was.map(v => ({ id: v.id, order: v.fromOrder, pos: v.pos || '' }));
+    try { await savePos(now.map((id, i) => ({ id, order: was.find(v => v.id === id).fromOrder, pos: `${day}#${i + 1}` }))); }
+    catch (_) { if (ord) ord.busy = false; sv.disabled = false; h.toast(FAIL); return; }
+    ord = null; again();
+    h.toast('הסדר החדש נשמר', async () => { try { await savePos(before); again(); } catch (_) { h.toast(FAIL); } });
+  });
+
   function card(v, i) {
     const o = orderOf(v), p = contact(v);
     return `<section class="card set vs-card">
@@ -187,6 +280,8 @@
     </section>`;
   }
 
+  const svgSort = '<svg viewBox="0 0 24 24" aria-hidden="true" style="width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round"><path d="M8 4v16M4 8l4-4 4 4M16 20V4M12 16l4 4 4-4"/></svg>';
+  window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/x/visits')) ord = null; });
   let shownDay = '';
   window.ViVisits = { day: () => shownDay };
   LazyApp.view('visits', params => {
@@ -196,6 +291,7 @@
     const next = [];
     for (let i = 0; next.length < 7; i++) { const x = new Date(now); x.setDate(x.getDate() + i); if (x.getDay() !== 6) next.push(x); }
     shownDay = day;
+    if (ord && ord.day !== day) ord = null;
     const list = visitsOf(day), diff = Math.round((d - now) / 864e5);
     const label = (diff === 0 ? 'היום · ' : diff === 1 ? 'מחר · ' : '') + `יום ${DAYS[d.getDay()]} ${d.getDate()}.${d.getMonth() + 1}`;
     return `${h.top('לו״ז להצעת מחיר', label)}
@@ -206,8 +302,9 @@
           <input id="vs-name" type="text" autocomplete="off" enterkeyhint="done" placeholder="שם משפחה" aria-label="שם משפחה">
           <button type="submit" class="btn btn--primary">${h.icon('plus')}הוספה</button>
         </form>
-        ${pasteHtml(day)}
-        ${list.length ? list.map(card).join('') : paste ? '' : '<p class="vs-empty">עוד אין ביקורים ביום הזה. כותבים שם משפחה ולוחצים "הוספה".</p>'}
+        ${ord ? '' : pasteHtml(day)}
+        ${ord || paste || list.length < 2 ? '' : `<button type="button" class="btn btn--ghost vs-obtn" data-vs-oopen>${svgSort}שינוי סדר הלקוחות</button>`}
+        ${ord ? orderHtml(day) : list.length ? list.map(card).join('') : paste ? '' : '<p class="vs-empty">עוד אין ביקורים ביום הזה. כותבים שם משפחה ולוחצים "הוספה".</p>'}
         <div style="height:24px"></div>
       </div>`;
   });
