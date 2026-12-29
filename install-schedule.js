@@ -242,7 +242,7 @@
     const fromOrders = rows('orders').filter(o => o.status !== 'לא רלוונטי' && o.install && ymd(new Date(o.install)) === day).map(o => {
       const c = custOf(o);
       const sizes = String(o.sizes || '').split('\n').map(s => s.trim()).filter(Boolean);
-      return { kind: 'order', id: 'o-' + o.id, orderId: o.id, time: timeTxt(o.install), name: c.name || 'לקוח', address: c.address || '', city: c.area || '', phone: c.phone || '', task: [`התקנה${o.fabric && o.fabric !== 'אחר' ? ' ' + o.fabric : ''}`].concat(sizes).join('\n'), status: o.status, done: Boolean(o.installDone) };
+      return { kind: 'order', id: 'o-' + o.id, orderId: o.id, time: timeTxt(o.install), name: c.name || 'לקוח', address: c.address || '', city: c.area || '', phone: c.phone || '', task: [`התקנה${o.fabric && o.fabric !== 'אחר' ? ' ' + o.fabric : ''}`].concat(sizes).join('\n'), status: o.status, done: Boolean(o.installDone), notDone: o.notDone, gotPaid: o.gotPaid };
     });
     return fromOrders.concat(manual).sort((a, b) => (a.time || '99').localeCompare(b.time || '99') || (a.order || 0) - (b.order || 0));
   }
@@ -279,7 +279,7 @@
         .lz-days label{flex:none;display:grid;place-items:center;min-width:64px;padding:0 10px;border:1px dashed var(--line);border-radius:14px;font-size:13px;color:var(--muted);position:relative;cursor:pointer}
         .lz-days label input{position:absolute;inset:0;opacity:0;cursor:pointer}
         .job{padding:14px 16px;margin:12px 0 0}
-        .job.done{opacity:.55}
+        .job.done .job__head,.job.done .job__acts{opacity:.55}
         .job__head{display:flex;gap:12px;align-items:flex-start}
         .job__n{flex:none;width:34px;height:34px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-weight:800}
         .job__body{display:grid;gap:3px;min-width:0;flex:1}
@@ -292,6 +292,10 @@
         .job__done .i{width:20px;height:20px}
         .job__done.on{background:var(--c-green,#16a34a);border-color:transparent;color:#fff}
         .job{overflow:hidden}
+        .job__pay{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+        .job__pay button{min-height:44px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;font-size:16px;font-weight:700;color:var(--muted);cursor:pointer}
+        .job__pay button.on{background:#15803D;border-color:#15803D;color:#fff}.job__pay button.no.on{background:#D11A2A;border-color:#D11A2A}
+        .job__book{width:100%;margin-top:8px;justify-content:center}
         .job__acts{display:flex;gap:6px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
         .job__acts .btn{flex:1 1 0;min-width:0;padding-inline:6px;gap:4px}
         .lz .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -384,6 +388,21 @@
     </section>`;
   }
 
+  // ---------- שולם / לא שולם: המתקין מסמן, ובני רושם את הכסף בהזמנה בלחיצה ----------
+  const left = o => Math.max(0, (+o.price || 0) - (+o.paid || 0));
+  // ההזמנה שהכסף שייך לה. במשימה שנכתבה ביד, רק כשיש ללקוח הזמנה אחת שעוד לא שולמה
+  function payOrder(j) {
+    if (j.kind === 'order') return rows('orders').find(o => o.id === j.orderId);
+    const c = railCust(famKey(j.name)), os = c.id ? rows('orders').filter(o => o.customer === c.id && o.status !== 'לא רלוונטי' && left(o) > 0) : [];
+    return os.length === 1 ? os[0] : null;
+  }
+  function payHtml(j) {
+    if (!j.kind) return '';
+    const ref = `data-k="${j.kind}" data-id="${esc(j.orderId || j.id)}"`, o = j.gotPaid === 'yes' && payOrder(j), sum = o ? left(o) : 0;
+    return `<div class="job__pay"><button type="button" class="${j.gotPaid === 'yes' ? 'on' : ''}" aria-pressed="${j.gotPaid === 'yes'}" data-lz-got="yes" ${ref}>שולם</button><button type="button" class="no ${j.gotPaid === 'no' ? 'on' : ''}" aria-pressed="${j.gotPaid === 'no'}" data-lz-got="no" ${ref}>לא שולם</button></div>
+      ${sum ? `<button type="button" class="btn btn--primary btn--sm job__book" data-lz-book="${esc(o.id)}" data-sum="${sum}" data-fin="${j.done ? 1 : ''}">${h.icon('wallet')}לרשום בהזמנה ששולמו ${esc(h.money(sum))}</button>` : ''}`;
+  }
+
   function jobCard(j, i, colorOf) {
     const pl = nav(j);
     return `<section class="card set job ${j.done ? 'done' : ''}">
@@ -393,10 +412,12 @@
           ${where(j) ? `<small>${esc(where(j))}</small>` : ''}
           ${[j.phone, j.phone2].filter(Boolean).length ? `<small class="ltr" style="text-align:right">${[j.phone, j.phone2].filter(Boolean).map(esc).join(' · ')}</small>` : ''}
           ${j.kind === 'order' && j.status ? `<span class="status" style="--c:var(--c-${colorOf(j.status)});justify-self:start">${esc(j.status)}</span>` : ''}
+          ${j.notDone === 'yes' && !j.done ? '<span class="red">המתקין סימן: לא סיים</span>' : ''}
           ${j.task ? `<div class="job__task">${RED.html(RED.task(j.task, j.kind === 'order'), esc)}</div>` : ''}
         </div>
         ${j.kind ? `<button type="button" class="job__done ${j.done ? 'on' : ''}" ${j.kind === 'order' ? `data-lz-odone="${esc(j.orderId)}"` : `data-lz-done="${esc(j.id)}"`} aria-label="${j.done ? 'בוצע. לחיצה מבטלת' : 'סימון שבוצע'}">${h.icon('check')}<span>${j.done ? 'בוצע' : 'בוצע?'}</span></button>` : ''}
       </div>
+      ${payHtml(j)}
       <div class="job__acts">
         ${pl ? `<a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent(pl)}&navigate=yes">${h.icon('map')}ניווט</a>` : ''}
         ${j.phone ? `<a class="btn btn--ghost btn--sm" href="${esc(telHref(j.phone))}">${h.icon('phone')}חיוג</a>` : ''}
@@ -615,13 +636,29 @@
       catch (_) { h.toast('לא הכול נשמר. בדוק את הקליטה ונסה שוב'); }
       const y = window.scrollY; h.render(); window.scrollTo(0, y); return;
     }
+    const got = t.closest('[data-lz-got]');
+    if (got) {
+      const T = got.dataset.k === 'order' ? 'orders' : JOBS, r = rows(T).find(x => x.id === got.dataset.id), v = got.dataset.lzGot;
+      if (r) { try { await h.save(T, { ...r, gotPaid: r.gotPaid === v ? '' : v, gotPaidAt: new Date().toISOString() }); } catch (_) { h.toast('לא נשמר. בדוק את הקליטה ונסה שוב'); } h.render(); }
+      return;
+    }
+    const bk = t.closest('[data-lz-book]');
+    if (bk) {
+      const o = rows('orders').find(x => x.id === bk.dataset.lzBook); if (!o) return;
+      const before = { ...o }, full = bk.dataset.fin || o.installDone || o.status === 'הותקן, מחכה לתשלום';
+      try {
+        await h.save('orders', { ...o, paid: +o.price, ...(full ? { status: 'שולם' } : {}) }); h.render();
+        h.toast('נרשם בהזמנה ששולם הכול', async () => { await h.save('orders', { ...rows('orders').find(x => x.id === before.id), paid: before.paid == null ? '' : before.paid, status: before.status }); h.render(); });
+      } catch (_) { h.toast('לא נשמר. בדוק את הקליטה ונסה שוב'); }
+      return;
+    }
     const od = t.closest('[data-lz-odone]');
     if (od) {
       const o = rows('orders').find(x => x.id === od.dataset.lzOdone);
       if (o) {
         const to = !o.installDone;
         const early = ['לקוח חדש', 'ביקור מדידה', 'הצעת מחיר', 'בתפירה', 'מוכן להתקנה'].includes(o.status);
-        await h.save('orders', { ...o, installDone: to, status: to && early ? 'הותקן, מחכה לתשלום' : o.status });
+        await h.save('orders', { ...o, installDone: to, notDone: '', status: to && early ? 'הותקן, מחכה לתשלום' : o.status });
         h.render(); if (to && early) h.toast('ההזמנה עברה ל"הותקן, מחכה לתשלום"');
       }
       return;
@@ -641,7 +678,7 @@
     const ed = t.closest('[data-lz-edit]');
     if (ed) { editing = ed.dataset.lzEdit; h.render(); return; }
     const dn = t.closest('[data-lz-done]');
-    if (dn) { const j = rows(JOBS).find(x => x.id === dn.dataset.lzDone); if (j) { await h.save(JOBS, { ...j, done: !j.done }); h.render(); } return; }
+    if (dn) { const j = rows(JOBS).find(x => x.id === dn.dataset.lzDone); if (j) { await h.save(JOBS, { ...j, done: !j.done, notDone: '' }); h.render(); } return; }
     const del = t.closest('[data-lz-del]');
     if (del) {
       const j = rows(JOBS).find(x => x.id === del.dataset.lzDel);

@@ -24,7 +24,7 @@
     .bar i { display: block; height: 100%; background: var(--gold); width: 0; transition: width .3s; }
     main { padding: 12px 14px 60px; max-width: 640px; margin: 0 auto; }
     .card { background: #fff; border-radius: 18px; padding: 16px; margin: 12px 0; box-shadow: 0 2px 10px rgba(0,0,0,.05); }
-    .card.done { opacity: .6; }
+    .card.done .head, .card.done .acts { opacity: .6; }
     .head { display: flex; gap: 12px; align-items: flex-start; }
     .n { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--gold); color: #fff; display: grid; place-items: center; font-weight: 800; }
     .card.done .n { background: var(--green); }
@@ -37,8 +37,11 @@
     .green { color: #12803C; font-weight: 800; }
     .acts { display: flex; gap: 8px; margin-top: 12px; }
     .acts a { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 46px; border: 1.5px solid var(--line); border-radius: 14px; color: var(--ink); text-decoration: none; font-weight: 700; font-size: 15px; }
-    .done-btn { width: 100%; min-height: 58px; margin-top: 10px; border: 2px solid var(--green); border-radius: 16px; background: #fff; color: var(--green); font: inherit; font-size: 19px; font-weight: 800; cursor: pointer; }
-    .card.done .done-btn { background: var(--green); color: #fff; }
+    .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .pair button { min-height: 56px; padding: 4px 6px; border: 2px solid var(--line); border-radius: 16px; background: #fff; color: var(--ink); font: inherit; font-size: 18px; font-weight: 800; cursor: pointer; }
+    .pair button[data-v="yes"] { border-color: var(--green); color: #12803C; }
+    .pair button[data-v="yes"].on { background: #15803D; border-color: #15803D; color: #fff; }
+    .pair button[data-v="no"].on { background: #D11A2A; border-color: #D11A2A; color: #fff; }
     h2 { font-size: 18px; margin: 22px 4px 6px; }
     .rail { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); cursor: pointer; }
     .rail:first-of-type { border-top: 0; }
@@ -58,8 +61,8 @@
   </header>
   <main id="list"><p class="empty">טוען...</p></main>
   <script src="config.js"></script>
-  <script src="install-red.js?v=71"></script>
-  <script src="route.js?v=71"></script>
+  <script src="install-red.js?v=72"></script>
+  <script src="route.js?v=72"></script>
   <script>
   (function () {
     'use strict';
@@ -94,12 +97,27 @@
       if (!data) return [];
       var orders = (data.orders || []).map(function (o) {
         var sizes = String(o.sizes || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
-        return { id: o.id, kind: 'order', name: o.name || 'לקוח', address: o.address, city: o.city, phone: o.phone, time: timeOf(o.install), done: o.done, task: ['התקנה' + (o.fabric && o.fabric !== 'אחר' ? ' ' + o.fabric : '')].concat(sizes).join('\n') };
+        return { id: o.id, kind: 'order', name: o.name || 'לקוח', address: o.address, city: o.city, phone: o.phone, time: timeOf(o.install), done: o.done, notDone: o.notDone, gotPaid: o.gotPaid, task: ['התקנה' + (o.fabric && o.fabric !== 'אחר' ? ' ' + o.fabric : '')].concat(sizes).join('\n') };
       });
       var list = orders.concat(data.jobs || []).sort(function (a, b) { return (a.time || '99').localeCompare(b.time || '99') || (+a.order || 0) - (+b.order || 0); });
       var V = window.ViRoute; if (!V) return list;
       var P = V.places(list); list.forEach(function (j) { j.nav = P[j.id].text; });
       return V.sort(list, data.route, function (j) { return j.id; }); // הסדר של המסלול הכי קצר
+    }
+
+    // שתי משבצות לבחירה. לחיצה שנייה על אותה משבצת מבטלת
+    function pair(j, field, val, yes, no) {
+      return '<div class="pair" role="group">' + [['yes', yes], ['no', no]].map(function (x) {
+        var on = val === x[0];
+        return '<button type="button" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '" data-id="' + esc(j.id) + '" data-f="' + field + '" data-v="' + x[0] + '">' + (on ? (x[0] === 'yes' ? '✓ ' : '✗ ') : '') + x[1] + '</button>';
+      }).join('') + '</div>';
+    }
+    var saving = Promise.resolve(); // שומרים אחד אחרי השני, כדי שלחיצות מהירות יישמרו לפי הסדר
+    function setState(id, field, v) {
+      ['jobs', 'orders'].forEach(function (k) { (data && data[k] || []).forEach(function (x) { if (x.id !== id) return; if (field === 'paid') x.gotPaid = v; else { x.done = v === 'yes'; x.notDone = v === 'no' ? 'yes' : ''; } }); });
+      draw();
+      saving = saving.then(function () { return rpc('installer_state', { p_token: token, p_id: id, p_field: field, p_value: v }); })
+        .then(function (ok) { if (!ok) return load(); }).catch(function () { alert('לא נשמר. בדוק את האינטרנט ונסה שוב.'); return load(); });
     }
 
     function draw() {
@@ -131,7 +149,7 @@
           (j.task ? '<div class="task">' + redTask(j) + '</div>' : '') + '</div></div>' +
           '<div class="acts">' + (pl ? '<a target="_blank" rel="noopener" href="https://waze.com/ul?q=' + encodeURIComponent(pl) + '&navigate=yes">' + ico.map + 'ניווט</a>' : '') +
           [j.phone, j.phone2].filter(Boolean).map(function (p) { return '<a href="tel:' + esc(String(p).replace(/[^\d+]/g, '')) + '">' + ico.phone + esc(p) + '</a>'; }).join('') + '</div>' +
-          '<button class="done-btn" data-id="' + esc(j.id) + '" data-done="' + (j.done ? 1 : 0) + '">' + (j.done ? '✓ בוצע' : 'סיימתי ✓') + '</button></section>';
+          pair(j, 'done', j.done ? 'yes' : j.notDone === 'yes' ? 'no' : '', 'סיימתי', 'לא סיימתי') + pair(j, 'paid', j.gotPaid || '', 'שולם', 'לא שולם') + '</section>';
       }).join('');
       if (one) html = html.replace(/<h2>[^<]*<\/h2>/, '') + '<button class="all-btn" id="all">כל המשימות של היום</button>';
       if (!ts.length && !rails.length) html = '<p class="empty">אין משימות ליום הזה.</p>';
@@ -155,6 +173,7 @@
       if (e.target.id === 'all') { only = ''; history.replaceState(null, '', '?t=' + encodeURIComponent(token) + '&d=' + ymd(day)); draw(); window.scrollTo(0, 0); return; }
       var el = e.target.closest('[data-id]');
       if (!el || el.dataset.busy) return;
+      if (el.dataset.f) return setState(el.dataset.id, el.dataset.f, el.classList.contains('on') ? '' : el.dataset.v);
       var to = el.dataset.done !== '1';
       el.dataset.busy = '1';
       // מעדכנים מיד על המסך, ושומרים ברקע
