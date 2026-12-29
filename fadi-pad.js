@@ -232,6 +232,7 @@
     // המחיר נרשם במסך הכסף, אז לא דורסים אותו בשמירה של הדף
     const cur = pages().find(p => p.id === draft.id);
     if (cur && cur.cost != null) draft.cost = cur.cost;
+    if (cur) draft.readyAt = cur.readyAt || '';
     await h.save(TABLE, JSON.parse(JSON.stringify(draft)));
     const q = '#/x/fadi?id=' + draft.id;
     if (location.hash !== q) history.replaceState(null, '', q);
