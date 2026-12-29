@@ -135,7 +135,7 @@
     const at = x => { const i = ids.indexOf(raw(x)); return i < 0 ? 1e6 : i; };
     return list.map((x, i) => [x, i]).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map(x => x[0]);
   }
-  const V = root.ViRoute = { parse, places, solve, timing, mapsUrls, sort };
+  const V = root.ViRoute = { CITIES, parse, places, solve, timing, mapsUrls, sort };
 
   // ---------- איתור במפה ----------
   const norm = s => tidy(s).replace(/[^א-ת0-9]/g, '').replace(/יי/g, 'י').replace(/וו/g, 'ו').replace(/תקוה$/, 'תקוה');

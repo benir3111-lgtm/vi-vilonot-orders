@@ -57,6 +57,17 @@
   .vs-move button,.vs-move label{position:relative;display:grid;align-content:center;justify-items:center;min-height:52px;padding:4px 2px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font:inherit;font-size:15px;font-weight:700;line-height:1.2;text-align:center;cursor:pointer}
   .vs-move i{font-style:normal;font-size:13px;font-weight:500;color:var(--muted)}
   .vs-move input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+  .vs-pbtn{width:100%;margin-top:10px;justify-content:center}
+  .vs-paste{display:block;margin:12px 0 0;padding:16px}.vs-paste h3{margin:0 0 8px;font-size:19px}.vs-paste p{margin:0 0 10px;font-size:16px;color:var(--muted)}
+  .vs-paste textarea,.vs-paste input{width:100%;min-width:0;padding:10px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:inherit;font:inherit;font-size:16px}
+  .vs-paste textarea{min-height:130px;line-height:1.5;resize:vertical}
+  .vs-paste textarea:focus,.vs-paste input:focus{border-color:var(--accent);outline:none}
+  .vs-pr{display:grid;gap:6px;padding:12px 0;border-top:1px solid var(--line)}
+  .vs-pr>div{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:center;gap:8px;font-size:15px;font-weight:700;color:var(--muted)}
+  .vs-pr>div.vs-pt{grid-template-columns:minmax(0,1fr) 44px;color:var(--text);font-size:17px}
+  .vs-pr .vs-bad input{border-color:#D11A2A}.vs-pr em{font-style:normal;font-size:15px;font-weight:700;color:#D11A2A}
+  .vs-pacts{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:10px}.vs-pacts .btn{justify-content:center}
+  .vs-note1{display:block;margin-top:8px;padding:10px 12px;border-radius:12px;background:var(--surface-2,#F4F2EE);font-size:16px;white-space:pre-wrap;overflow-wrap:anywhere}
   .vs-empty{margin:18px 0;text-align:center;color:var(--muted)}
   .vs-note{margin:8px 0 0;padding:10px 12px;border-radius:12px;background:var(--surface-2,#F4F2EE);font-size:15px}
   `;
@@ -94,13 +105,79 @@
     const o = orderOf(v), c = o ? custOf(o) : {};
     return { address: v.address || [c.address, c.area].filter(Boolean).join(', '), phone: v.phone || c.phone || '' };
   }
+  // לניווט: רחוב, מספר ועיר, בלי קומה ודירה
+  const navOf = a => { try { const p = window.ViRoute && ViRoute.parse({ address: a, name: '', city: '' }); return p && p.street ? [[p.street, p.num].filter(Boolean).join(' '), p.city].filter(Boolean).join(', ') : a; } catch (_) { return a; } };
+
+  // ---------- הדבקה מוואטסאפ ----------
+  let paste = null; // { text, list: [{name,address,phone,note,time,date}] | null }
+  const dayTxt = s => { const x = parse(s); return x ? `יום ${DAYS[x.getDay()]} ${x.getDate()}.${x.getMonth() + 1}` : ''; };
+  const isDup = (r, day) => rows(T).some(v => v.date === (r.date || day) && norm(v.name) === norm(r.name));
+  function arrange(text) {
+    let list = []; try { list = window.ViVisitsParse ? ViVisitsParse.parse(text) : []; } catch (_) {}
+    paste = { text, list, none: !list.length && Boolean(norm(text)) };
+  }
+  function pasteHtml(day) {
+    if (!paste) return `<button type="button" class="btn btn--ghost vs-pbtn" data-vs-popen>${h.icon('chat')}הדבקה מוואטסאפ</button>`;
+    const L = paste.list && paste.list.length ? paste.list : null;
+    const row = (r, i, k, label, attr) => `<div class="${k === 'name' && !norm(r.name) ? 'vs-bad' : ''}"><label for="vp-${k}-${i}">${label}</label><input id="vp-${k}-${i}" data-vs-p="${k}" data-i="${i}" value="${esc(r[k] || '')}" ${attr || 'type="text"'}></div>`;
+    return `<section class="card set vs-paste">${L ? `<h3>${L.length === 1 ? 'מצאתי לקוח אחד' : `מצאתי ${L.length} לקוחות`}</h3><p>בודקים שהכל במקום, ואפשר לתקן לפני השמירה.</p>
+        ${L.map((r, i) => `<div class="vs-pr"><div class="vs-pt"><span>${i + 1}. ${esc(dayTxt(r.date || day))}</span><button type="button" class="vs-rm" data-vs-prm="${i}" aria-label="הורדה מהרשימה">${h.icon('trash')}</button></div>
+          ${row(r, i, 'name', 'משפחה')}${row(r, i, 'address', 'כתובת')}${row(r, i, 'phone', 'טלפון', 'type="tel" inputmode="tel" dir="ltr" style="text-align:right"')}${r.time ? row(r, i, 'time', 'שעה', 'type="time"') : ''}${r.note ? row(r, i, 'note', 'הערה') : ''}
+          ${!norm(r.name) ? '<em>חסר שם משפחה</em>' : isDup(r, day) ? '<em>המשפחה הזאת כבר רשומה ביום הזה</em>' : ''}</div>`).join('')}
+        <div class="vs-pacts"><button type="button" class="btn btn--primary" data-vs-psave="${esc(day)}">${h.icon('check')}${L.length === 1 ? 'שמירה בלו״ז' : `שמירת ${L.length} בלו״ז`}</button><button type="button" class="btn btn--ghost" data-vs-pagain>מחדש</button></div>`
+      : `<h3>הדבקה מוואטסאפ</h3><p>${paste.none ? 'לא מצאתי כאן לקוחות. בודקים שההודעה הועתקה, ומדביקים שוב.' : 'לחיצה ארוכה בתוך השדה, ואז "הדבקה". אפשר להדביק כמה לקוחות יחד.'}</p>
+        <textarea id="vs-ptext" aria-label="הטקסט מוואטסאפ" placeholder="כאן מדביקים">${esc(paste.text)}</textarea>
+        <div class="vs-pacts"><button type="button" class="btn btn--primary" data-vs-pgo>${h.icon('check')}סידור</button><button type="button" class="btn btn--ghost" data-vs-pclose>ביטול</button></div>`}</section>`;
+  }
+  const again = () => { const y = window.scrollY; h.render(); window.scrollTo(0, y); };
+  document.addEventListener('paste', e => {
+    const el = e.target.closest && e.target.closest('#vs-ptext, #vs-name'); if (!el) return;
+    const t = (e.clipboardData && e.clipboardData.getData('text')) || '';
+    // בשדה של שם המשפחה: רק טקסט של הודעה נפתח להדבקה, שם רגיל נכנס כרגיל
+    if (!norm(t) || (el.id === 'vs-name' && !/\n/.test(t.trim()) && !/\d{6,}|\d-\d{3}/.test(t))) return;
+    if (el.id === 'vs-ptext' && el.value.trim()) return; // כבר יש טקסט: מוסיפים אליו, ואז "סידור"
+    e.preventDefault(); el.blur(); arrange(t); again();
+  });
+  document.addEventListener('input', e => {
+    const p = e.target.closest && e.target.closest('[data-vs-p]');
+    if (p && paste && paste.list && paste.list[+p.dataset.i]) { paste.list[+p.dataset.i][p.dataset.vsP] = p.value; return; }
+    if (e.target.id === 'vs-ptext' && paste) paste.text = e.target.value;
+  });
+  document.addEventListener('click', async e => {
+    const t = e.target; if (!t.closest || !t.closest('.vs')) return;
+    if (t.closest('[data-vs-popen]')) { paste = { text: '', list: null }; again(); const a = document.getElementById('vs-ptext'); if (a) a.focus(); return; }
+    if (!paste) return;
+    if (t.closest('[data-vs-pclose]')) { paste = null; again(); return; }
+    if (t.closest('[data-vs-pagain]')) { paste = { text: paste.text, list: null }; again(); return; }
+    if (t.closest('[data-vs-pgo]')) { arrange(document.getElementById('vs-ptext').value); again(); return; }
+    const rm = t.closest('[data-vs-prm]');
+    if (rm) { paste.list.splice(+rm.dataset.vsPrm, 1); if (!paste.list.length) paste = null; again(); return; }
+    const sv = t.closest('[data-vs-psave]');
+    if (!sv || sv.disabled) return;
+    if (paste.list.some(r => !norm(r.name))) { again(); const b = document.querySelector('.vs-bad input'); if (b) { b.focus(); b.scrollIntoView({ block: 'center' }); } h.toast('חסר שם משפחה'); return; }
+    sv.disabled = true;
+    const day = sv.dataset.vsPsave, ids = [], days = new Set(); let n = 0;
+    try {
+      while (paste.list.length) {
+        const r = paste.list[0], id = uuid(), date = r.date || day;
+        await h.save(T, { id, date, name: norm(r.name), address: norm(r.address), phone: norm(r.phone), note: String(r.note || '').trim(), time: r.time || '', n: n++, order: '', state: '' });
+        ids.push(id); days.add(date); paste.list.shift();
+      }
+    } catch (_) { again(); h.toast(ids.length ? `${ids.length} נשמרו, והשאר לא. בדוק את הקליטה ונסה שוב` : FAIL); return; }
+    paste = null;
+    const undo = async () => { try { for (const id of ids) await h.remove(T, id); h.render(); } catch (_) { h.toast(FAIL); } };
+    const done = () => { h.render(); h.toast(ids.length === 1 ? 'הלקוח נכנס ללו״ז' : `${ids.length} לקוחות נכנסו ללו״ז`, undo); };
+    const go = days.has(day) ? day : [...days].sort()[0];
+    if (go !== shownDay) { window.addEventListener('hashchange', () => setTimeout(done, 0), { once: true }); location.hash = '#/x/visits?d=' + go; } else done();
+  });
+
   function card(v, i) {
     const o = orderOf(v), p = contact(v);
     return `<section class="card set vs-card">
       <div class="vs-head"><span>${i + 1}</span><b>${esc(v.name)}${v.time ? `<small>בשעה <span class="ltr">${esc(v.time)}</span></small>` : ''}${v.movedFrom && parse(v.movedFrom) ? `<small>הועבר מ-${parse(v.movedFrom).getDate()}.${parse(v.movedFrom).getMonth() + 1}</small>` : ''}</b>
         ${v.fromOrder ? '' : `<button type="button" class="vs-rm" data-vs-rm="${esc(v.id)}" aria-label="הסרת ${esc(v.name)} מהלו״ז">${h.icon('trash')}</button>`}</div>
-      ${p.address ? `<span class="vs-info">${esc(p.address)}</span>` : ''}
-      ${p.address || p.phone ? `<div class="vs-acts">${p.address ? `<a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent(p.address)}&navigate=yes">${h.icon('map')}ניווט</a>` : ''}${p.phone ? `<a class="btn btn--ghost btn--sm" href="tel:${esc(String(p.phone).replace(/[^\d+]/g, ''))}">${h.icon('phone')}חיוג</a>` : ''}</div>` : ''}
+      ${p.address ? `<span class="vs-info">${esc(p.address)}</span>` : ''}${v.note ? `<span class="vs-note1">${esc(v.note)}</span>` : ''}
+      ${p.address || p.phone ? `<div class="vs-acts">${p.address ? `<a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent(navOf(p.address))}&navigate=yes">${h.icon('map')}ניווט</a>` : ''}${p.phone ? `<a class="btn btn--ghost btn--sm" href="tel:${esc(String(p.phone).replace(/[^\d+]/g, ''))}">${h.icon('phone')}חיוג</a>` : ''}</div>` : ''}
       ${o ? `<a class="btn btn--ghost vs-open" href="#/t/orders/${esc(o.id)}">${h.icon('file')}להזמנה${o.price ? ' · ' + esc(h.money(o.price)) : ''}</a>`
         : `<a class="btn btn--primary vs-open" href="${newHref(v)}">${h.icon('plus')}הגעתי, פתיחת הזמנה</a>`}
       ${markHtml(v)}
@@ -129,7 +206,8 @@
           <input id="vs-name" type="text" autocomplete="off" enterkeyhint="done" placeholder="שם משפחה" aria-label="שם משפחה">
           <button type="submit" class="btn btn--primary">${h.icon('plus')}הוספה</button>
         </form>
-        ${list.length ? list.map(card).join('') : '<p class="vs-empty">עוד אין ביקורים ביום הזה. כותבים שם משפחה ולוחצים "הוספה".</p>'}
+        ${pasteHtml(day)}
+        ${list.length ? list.map(card).join('') : paste ? '' : '<p class="vs-empty">עוד אין ביקורים ביום הזה. כותבים שם משפחה ולוחצים "הוספה".</p>'}
         <div style="height:24px"></div>
       </div>`;
   });
@@ -220,6 +298,7 @@
       if (v) {
         if (!inp.value) { inp.value = v.name; inp.dispatchEvent(new Event('input', { bubbles: true })); }
         const ph = document.getElementById('vi-cp-phone'); if (ph && !ph.value) ph.value = v.phone || '';
+        const nt = v.note && document.querySelector('form[data-form="orders"] textarea[name="notes"]'); if (nt && !nt.value) nt.value = v.note;
         const c = rows('customers').find(x => norm(x.name) === norm(inp.value));
         if (c) {
           const p = document.createElement('p'); p.className = 'vs-note';
