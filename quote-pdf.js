@@ -201,7 +201,7 @@
 
   // ---------- הגדרות: התנאים הקבועים, ורמז בשדה המידות ----------
   const app = document.getElementById('app');
-  new MutationObserver(() => {
+  const decorate = () => {
     const root = app.querySelector('.app');
     if (!root) return;
     if (location.hash.startsWith('#/settings') && !root.querySelector('.vi-terms-card')) {
@@ -215,8 +215,12 @@
       if (pin) pin.after(sec); else if (first) first.after(sec); else root.append(sec);
     }
     const sz = document.getElementById('f-sizes');
+    const cn = document.querySelector('form[data-form="orders"] textarea[name="chosenNote"]');
+    if (cn && !cn.placeholder) cn.placeholder = 'למשל: האם הבד קיים במלאי? מה המחיר?';
     if (sz && !sz.placeholder) { sz.placeholder = 'סלון: 3.20 על 2.60\nחדר שינה: 1.80 על 2.40'; sz.rows = 4; }
-  }).observe(app, { childList: true });
+  };
+  new MutationObserver(decorate).observe(app, { childList: true });
+  decorate();
   app.addEventListener('click', async e => {
     if (!e.target.closest('[data-vi-terms-save]')) return;
     const val = document.getElementById('vi-terms').value.trim();
