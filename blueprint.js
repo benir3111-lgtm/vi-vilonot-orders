@@ -24,6 +24,8 @@ window.BLUEPRINT = {
         { id: 'photoBefore', label: 'תמונות של החלון לפני', type: 'photos' },
         { id: 'fabric', label: 'סוג בד', type: 'select', options: ['קרפ', 'פשתן', 'רומאי', 'זברה', 'גלילה', 'וניציאני', 'אחר'] },
         { id: 'photoChosen', label: 'צילום הבד שנבחר', type: 'photos' },
+        { id: 'fabricStock', label: 'בד במלאי', type: 'select', options: ['כן', 'לא'] },
+        { id: 'fabricPrice', label: 'מחיר הבד', type: 'money' },
         { id: 'chosenNote', label: 'הערה על הבד שנבחר', type: 'longtext' },
         { id: 'status', label: 'שלב', type: 'status', options: [
           { v: 'לקוח חדש', color: 'red' },

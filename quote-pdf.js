@@ -216,7 +216,7 @@
     }
     const sz = document.getElementById('f-sizes');
     const cn = document.querySelector('form[data-form="orders"] textarea[name="chosenNote"]');
-    if (cn && !cn.placeholder) cn.placeholder = 'למשל: האם הבד קיים במלאי? מה המחיר?';
+    if (cn && !cn.placeholder) cn.placeholder = 'למשל: שם הבד, צבע, מאיזה ספק';
     if (sz && !sz.placeholder) { sz.placeholder = 'סלון: 3.20 על 2.60\nחדר שינה: 1.80 על 2.40'; sz.rows = 4; }
   };
   new MutationObserver(decorate).observe(app, { childList: true });
