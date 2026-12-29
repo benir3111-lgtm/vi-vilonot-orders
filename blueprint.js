@@ -23,8 +23,8 @@ window.BLUEPRINT = {
         { id: 'sizes', label: 'מידות החלונות (שורה לכל חלון)', type: 'longtext' },
         { id: 'photoBefore', label: 'תמונות של החלון לפני', type: 'photos' },
         { id: 'fabric', label: 'סוג בד', type: 'select', options: ['קרפ', 'פשתן', 'רומאי', 'זברה', 'גלילה', 'וניציאני', 'אחר'] },
-        { id: 'photoChosen', label: 'צילום הווילון שנבחר', type: 'photos' },
-        { id: 'chosenNote', label: 'הערה על הווילון שנבחר', type: 'longtext' },
+        { id: 'photoChosen', label: 'צילום הבד שנבחר', type: 'photos' },
+        { id: 'chosenNote', label: 'הערה על הבד שנבחר', type: 'longtext' },
         { id: 'status', label: 'שלב', type: 'status', options: [
           { v: 'לקוח חדש', color: 'red' },
           { v: 'ביקור מדידה', color: 'orange' },
