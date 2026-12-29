@@ -79,6 +79,7 @@
     railDraw = setTimeout(() => {
       if (!onLz() || !document.querySelector('.rails')) return;
       const el = document.activeElement, box = el && el.closest('[data-rail]'), y = window.scrollY;
+      if (el && el.closest('[data-part]')) { redrawRails(day); return; } // ממתינים שיסיים להקליד אביזר
       if (el && el.closest('[data-lz-form]')) return; // באמצע מילוי טופס לא נוגעים במסך
       flushRails(day);
       const at = box && el.dataset.r && [box.dataset.rail, el.dataset.r, el.selectionStart];
@@ -210,6 +211,10 @@
         .rail.ok input{text-decoration:line-through;opacity:.55}
         .rail__note{margin:0 41px 6px 0;font-size:14px;line-height:1.45;color:var(--muted)}
         .rail__note .chip-btn{margin:4px 0 0 6px;font-size:15px;min-height:42px}
+        .part{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 24px;gap:5px;align-items:center;padding:4px 0}
+        .part.head{font-size:13px;color:var(--muted);font-weight:700;text-align:center;padding:0}
+        .part input{width:100%;min-width:0;min-height:46px;padding:6px 10px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;font-size:16px}
+        .part input:focus{border-color:var(--accent);outline:none}
         .rail__chk{width:36px;height:36px;border:1.5px solid var(--line);border-radius:50%;background:var(--surface);display:grid;place-items:center;cursor:pointer;color:transparent}
         .rail__chk .i{width:20px;height:20px}
         .rail.ok .rail__chk{background:var(--c-green,#16a34a);border-color:transparent;color:#fff}
@@ -222,6 +227,7 @@
         </div>
 
         ${railsCard(day, list)}
+        ${partsCard()}
 
         ${window.ViRoute && list.length > 1 ? ViRoute.card(day) : ''}
 
@@ -252,6 +258,24 @@
       </div>
       <div style="height:120px"></div>`;
   };
+
+  // אביזרים למסילות: רשימה קבועה, אותה רשימה בכל הימים. לא נשלחת למתקין
+  const PARTS = 'rail_parts';
+  const partsOf = () => rows(PARTS).slice().sort((a, b) => (a.order || 0) - (b.order || 0));
+  function partsCard() {
+    const ps = partsOf();
+    const firms = [...new Set(ps.map(x => x.firm).concat(rows('suppliers').map(x => x.name)).map(x => String(x || '').trim()).filter(Boolean))];
+    return `<section class="card set rails">
+      <h3>אביזרים למסילות</h3>
+      ${ps.length ? `<div class="part head"><span>אביזר</span><span>מאיזו חברה</span><span></span></div>
+      ${ps.map(x => `<div class="part" data-part="${esc(x.id)}">
+        <input data-p="what" value="${esc(x.what || '')}" placeholder="גלגלים" aria-label="אביזר">
+        <input data-p="firm" list="part-firms" value="${esc(x.firm || '')}" placeholder="שם החברה" aria-label="מאיזו חברה מזמינים">
+        <button type="button" class="rail__rm" data-part-rm aria-label="מחיקת האביזר">×</button>
+      </div>`).join('')}<datalist id="part-firms">${firms.map(n => `<option value="${esc(n)}">`).join('')}</datalist>` : '<p class="muted" style="margin:0 0 10px">כותבים פעם אחת כל אביזר ומאיזו חברה מזמינים אותו, וזה נשאר כאן קבוע.</p>'}
+      <button type="button" class="btn btn--ghost btn--sm" style="margin-top:8px" data-part-add>${h.icon('plus')}עוד אביזר</button>
+    </section>`;
+  }
 
   function railNote(r) {
     const a = railAsk[r.id];
@@ -461,8 +485,19 @@
   // ---------- פעולות ----------
   const app = document.getElementById('app');
   const onLz = () => location.hash.startsWith('#/x/install');
+  // מה שמוקלד באביזרים נשמר בזיכרון מיד, ונשלח לענן כשיוצאים מהשדה
+  app.addEventListener('input', e => {
+    const el = onLz() && e.target.closest('[data-part] [data-p]'), x = el && rows(PARTS).find(y => y.id === el.closest('[data-part]').dataset.part);
+    if (x) x[el.dataset.p] = el.value;
+  });
   app.addEventListener('change', async e => {
     if (!onLz()) return;
+    const pin = e.target.closest('[data-part] [data-p]');
+    if (pin) {
+      const x = rows(PARTS).find(y => y.id === pin.closest('[data-part]').dataset.part);
+      if (x) { x[pin.dataset.p] = pin.value.trim(); try { await h.save(PARTS, { ...x }); } catch (_) { h.toast('האביזר לא נשמר. בדוק את הקליטה ונסה שוב'); } }
+      return;
+    }
     const rin = e.target.closest('[data-rail] [data-r]');
     if (rin) {
       const rid = rin.closest('[data-rail]').dataset.rail;
@@ -507,6 +542,20 @@
         h.render(); if (to && early) h.toast('ההזמנה עברה ל"הותקן, מחכה לתשלום"');
       }
       return;
+    }
+    if (t.closest('[data-part-add]')) {
+      const y = window.scrollY, day = document.querySelector('[data-rail-add]').dataset.railAdd; flushRails(day);
+      try { await h.save(PARTS, { id: uuid(), what: '', firm: '', order: Date.now() }); } catch (_) { h.toast('לא נשמר. בדוק את הקליטה ונסה שוב'); return; }
+      h.render(); window.scrollTo(0, y); [...document.querySelectorAll('[data-p="what"]')].pop()?.focus();
+      return;
+    }
+    const prm = t.closest('[data-part-rm]');
+    if (prm) {
+      const x = rows(PARTS).find(y => y.id === prm.closest('[data-part]').dataset.part);
+      if (!x || ((x.what || x.firm) && !confirm(`למחוק את ${x.what || x.firm} מהאביזרים?`))) return;
+      const y = window.scrollY; flushRails(document.querySelector('[data-rail-add]').dataset.railAdd);
+      try { await h.remove(PARTS, x.id); } catch (_) { h.toast('המחיקה נכשלה'); return; }
+      h.render(); window.scrollTo(0, y); return;
     }
     const rp = t.closest('[data-rail-pick]');
     if (rp) { const a = railAsk[rp.dataset.id], o = a && a.options && a.options[+rp.dataset.railPick]; if (o) await runAuto(rp.dataset.id, o); return; }
