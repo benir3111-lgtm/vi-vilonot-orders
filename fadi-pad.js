@@ -360,7 +360,25 @@
       h.toast('הקובץ ירד. בוואטסאפ שנפתח, גרור אותו לשיחה עם פאדי.');
     }
     await save({ sentAt: new Date().toISOString() });
+    let moved = null; try { moved = await toSewing(d); } catch (_) { h.render(); h.toast('הדף נשלח, אבל השלב של ההזמנה לא התעדכן'); return; }
     h.render();
+    if (moved) h.toast(`ההזמנה של ${moved.name} עברה ל"בתפירה"`, moved.undo);
+  }
+
+  // פאדי הוא המתפרה: הזמנה שהדף שלה נשלח אליו עוברת ל"בתפירה". הזמנה שכבר התקדמה מעבר לזה לא חוזרת אחורה
+  const EARLY = ['לקוח חדש', 'ביקור מדידה', 'הצעת מחיר'];
+  const plain = s => String(s || '').replace(/[()]/g, ' ').trim().replace(/\s+/g, ' ');
+  function orderOfPad(d) {
+    const orders = h.rows.orders || [];
+    if (d.orderId) return orders.find(o => o.id === d.orderId) || null;
+    // דף שלא נפתח מתוך הזמנה: רק אם יש ללקוח בדיוק הזמנה אחת שמחכה
+    const mine = plain(d.customer) ? orders.filter(o => plain(custName(o.customer)) === plain(d.customer) && EARLY.concat('בתפירה').includes(o.status)) : [];
+    return mine.length === 1 ? mine[0] : null;
+  }
+  async function toSewing(d) {
+    const o = orderOfPad(d); if (!o || !EARLY.includes(o.status)) return null;
+    const was = o.status; await h.save('orders', { ...o, status: 'בתפירה' });
+    return { name: plain(custName(o.customer)) || 'הלקוח', undo: async () => { const c = (h.rows.orders || []).find(x => x.id === o.id); if (c && c.status === 'בתפירה') { await h.save('orders', { ...c, status: was }); h.render(); } } };
   }
 
   // ---------- כניסות למסך: דף הבית, ההזמנה, והספק פאדי ----------
