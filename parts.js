@@ -40,9 +40,9 @@
   const tick = v => { const t = Date.parse(String(v || '').replace(/^(\S+) (\S+)$/, '$1T$2').replace(/([+-]\d\d)$/, '$1:00')); return isNaN(t) ? 0 : t; };
   const rails = () => (window.ViInstall && ViInstall.rails ? ViInstall.rails() : rows('rail_prep'));
   const lensOf = r => (String(r.len || '').match(/\d+(?:[.,]\d+)?/g) || []).map(num).filter(Boolean);
-  const auto = x => num(x.perM) > 0 || num(x.perRail) > 0;
+  const auto = x => num(x.perM) > 0 || num(x.perRail) > 0 || num(x.minRail) > 0;
   // לכל מסילה בנפרד, מעוגל למעלה: 3.42 מטר, 10 למטר = 35
-  const forRail = (x, r) => lensOf(r).reduce((a, l) => a + Math.ceil(l * num(x.perM) - 1e-6) + num(x.perRail), 0);
+  const forRail = (x, r) => lensOf(r).reduce((a, l) => a + Math.max(num(x.minRail), Math.ceil(l * num(x.perM) - 1e-6)) + num(x.perRail), 0);
   const needOf = (x, list) => list.reduce((a, r) => a + forRail(x, r), 0);
   const tracked = x => String(x.stock == null ? '' : x.stock) !== '';
   // המלאי = הספירה האחרונה, פחות מה שהלך למסילות שסומנו מוכנות מאז. ככה גם סימון של המתקין נספר, ופעם אחת בלבד
@@ -131,6 +131,7 @@
         <details ${opened.has(x.id) ? 'open' : ''}><summary>מלאי וחישוב אוטומטי</summary><div class="part__set">
           <label><span>כמה לכל מטר</span><input data-p="perM" inputmode="decimal" dir="ltr" value="${esc(x.perM || '')}" placeholder="לגלגלים"></label>
           <label><span>כמה לכל מסילה</span><input data-p="perRail" inputmode="decimal" dir="ltr" value="${esc(x.perRail || '')}" placeholder="לסטופרים"></label>
+          <label><span>מינימום למסילה</span><input data-p="minRail" inputmode="decimal" dir="ltr" value="${esc(x.minRail || '')}" placeholder="0"></label>
           <label><span>כמה יש עכשיו</span><input data-p="stock" inputmode="decimal" dir="ltr" value="${tracked(x) ? Math.max(0, stockOf(x)) : ''}" placeholder="ספירה"></label>
           <label><span>להתריע מתחת ל-</span><input data-p="min" inputmode="decimal" dir="ltr" value="${esc(x.min || '')}" placeholder="0"></label>
         </div></details>
@@ -153,7 +154,7 @@
   // שינוי ספירה או קצב משפיע גם על חישוב המלאי
   function patchOf(x, k, v) {
     if (k === 'stock') return v.trim() ? recount(x, num(v)) : { stock: '', stockAt: '' };
-    if ((k === 'perM' || k === 'perRail') && v !== String(x[k] || '')) return { ...freeze(x), [k]: v };
+    if (['perM', 'perRail', 'minRail'].includes(k) && v !== String(x[k] || '')) return { ...freeze(x), [k]: v };
     return { [k]: v };
   }
   app.addEventListener('input', e => {
