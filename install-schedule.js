@@ -23,14 +23,71 @@
     });
     return railQueue;
   }
+  // אורך שהוקלד ביד כבר לא נחשב אוטומטי, ולא יוחלף
+  const railEdit = el => (el.dataset.r === 'len' ? { len: el.value.trim(), auto: '' } : { who: el.value.trim() });
   // אוסף מהמסך כל שם ואורך שהוקלדו, גם אם עוד לא יצאו מהשדה
   function flushRails(day) {
     const list = railsOf(day);
     document.querySelectorAll('[data-rail] [data-r]').forEach(el => {
       const r = list.find(x => x.id === el.closest('[data-rail]').dataset.rail);
-      if (r && String(r[el.dataset.r] || '') !== el.value.trim()) setRail(r.id, { [el.dataset.r]: el.value.trim() });
+      if (r && el.value !== el.defaultValue && String(r[el.dataset.r] || '') !== el.value.trim()) setRail(r.id, railEdit(el));
     });
   }
+  // כותבים שם, והאורך של כל המסילות של הלקוח נכנס לבד. מה שנכתב ביד לא משתנה
+  const railAsk = {}; // לכל שורה: לקוחות לבחירה, או הסבר למה אין אורך
+  const railDb = () => ({ customers: rows('customers'), orders: rows('orders'), pads: rows('fadi_pad') });
+  // מה שמולא לבד נכתב גם בשדות שעל המסך, כדי ששמירת מה שמוקלד לא תחזיר את הישן
+  function fillRow(id, patch) {
+    ['who', 'len'].forEach(k => { const el = k in patch && document.querySelector(`[data-rail="${id}"] [data-r="${k}"]`); if (el) { el.value = patch[k]; el.defaultValue = patch[k]; } });
+    return setRail(id, patch);
+  }
+  const railRow = id => { const r = rows(RAILS).find(x => x.id === id); return r && { ...r, ...drafts[id] }; };
+  async function autoRail(id, chosen) {
+    const R = window.ViRails, r = railRow(id);
+    if (!R || !r || r.done || (r.len && !r.auto)) return;
+    delete railAsk[id];
+    const res = chosen ? { exact: chosen, options: [] } : R.lookup(r.who, r.date, railDb()), hit = res.exact;
+    if (hit && r.auto && r.ord === hit.id) return; // אותו לקוח, רק נוספה הערה
+    const same = railsOf(r.date).filter(x => x.id !== id);
+    const mine = same.filter(x => x.grp === id && x.auto && !x.done);
+    if (r.auto || mine.length) { // השם הוחלף: מה שמולא לפי השם הקודם יורד
+      for (const x of mine) { delete drafts[x.id]; await h.remove(RAILS, x.id); }
+      fillRow(id, { len: '', auto: '', ord: '' });
+    }
+    if (!hit) {
+      if (res.options.length) railAsk[id] = { options: res.options };
+      else if (res.none) railAsk[id] = { note: `בהזמנה של ${res.none} עוד לא רשום רוחב. כותבים כאן את האורך` };
+      return;
+    }
+    const key = R.wordsOf(hit.name).join(' ');
+    const have = same.filter(x => !mine.includes(x) && (x.ord === hit.id || (!x.ord && x.who && R.wordsOf(x.who).join(' ') === key))).map(x => x.len);
+    const lens = R.missing(hit.lens, have);
+    if (!lens.length) { railAsk[id] = { note: `כל המסילות של ${hit.name} כבר רשומות ביום הזה` }; return; }
+    const who = chosen || /\d/.test(r.who || '') ? hit.name : r.who, tag = { who, auto: hit.src, pad: hit.src === 'p' ? hit.num : '', ord: hit.id };
+    const first = fillRow(id, { ...tag, len: lens[0] });
+    const { id: _i, created_at: _c, updated_at: _u, ...base } = r;
+    // נכנסות לרשימה מיד, כדי שגם שליחה מהירה למתקין תכלול את כולן
+    const more = lens.slice(1).map((len, n) => ({ ...base, ...tag, id: uuid(), grp: id, len, done: false, order: (+r.order || Date.now()) + (n + 1) / 100 }));
+    h.rows[RAILS].push(...more);
+    await Promise.all([first].concat(more.map(x => h.save(RAILS, x).catch(err => { h.rows[RAILS] = rows(RAILS).filter(y => y.id !== x.id); throw err; }))));
+    h.toast(lens.length > 1 ? `נכנסו ${lens.length} מסילות של ${hit.name}` : `נכנסה המסילה של ${hit.name}: ${lens[0]}`);
+  }
+  // מצייר מחדש בלי לאבד את השדה שבו עומדים, ורק אחרי שהלחיצה הנוכחית הסתיימה
+  let railDraw = 0;
+  function redrawRails(day) {
+    clearTimeout(railDraw);
+    railDraw = setTimeout(() => {
+      if (!onLz() || !document.querySelector('.rails')) return;
+      const el = document.activeElement, box = el && el.closest('[data-rail]'), y = window.scrollY;
+      if (el && el.closest('[data-lz-form]')) return; // באמצע מילוי טופס לא נוגעים במסך
+      flushRails(day);
+      const at = box && el.dataset.r && [box.dataset.rail, el.dataset.r, el.selectionStart];
+      h.render(); window.scrollTo(0, y);
+      const back = at && document.querySelector(`[data-rail="${at[0]}"] [data-r="${at[1]}"]`);
+      if (back) { back.focus({ preventScroll: true }); try { back.setSelectionRange(at[2], at[2]); } catch (_) {} }
+    }, 350);
+  }
+  const runAuto = (id, chosen) => { const r = railRow(id); return r ? autoRail(id, chosen).catch(() => h.toast('המסילות לא נשמרו. בדוק את הקליטה ונסה שוב')).then(() => redrawRails(r.date)) : null; };
   const railsOf = day => rows(RAILS).filter(r => r.date === day).map(r => ({ ...r, ...drafts[r.id] })).sort((a, b) => (a.order || 0) - (b.order || 0));
   const num = v => parseFloat(String(v || '').replace(',', '.')) || 0;
   const esc = h.esc;
@@ -151,6 +208,8 @@
         .rail input:focus{border-color:var(--accent);outline:none}
         .rail input[data-r="who"]{text-align:right;padding:6px 10px}
         .rail.ok input{text-decoration:line-through;opacity:.55}
+        .rail__note{margin:0 41px 6px 0;font-size:14px;line-height:1.45;color:var(--muted)}
+        .rail__note .chip-btn{margin:4px 0 0 6px;font-size:15px;min-height:42px}
         .rail__chk{width:36px;height:36px;border:1.5px solid var(--line);border-radius:50%;background:var(--surface);display:grid;place-items:center;cursor:pointer;color:transparent}
         .rail__chk .i{width:20px;height:20px}
         .rail.ok .rail__chk{background:var(--c-green,#16a34a);border-color:transparent;color:#fff}
@@ -194,11 +253,21 @@
       <div style="height:120px"></div>`;
   };
 
+  function railNote(r) {
+    const a = railAsk[r.id];
+    if (a && a.options && !r.len) return `<div class="rail__note">${a.options.length > 1 ? 'למי הכוונה?' : 'זה הלקוח?'}<br>${a.options.map((o, i) => `<button type="button" class="chip-btn" data-rail-pick="${i}" data-id="${esc(r.id)}">${esc(o.name)} · ${esc(o.lens.join(' , '))}</button>`).join('')}</div>`;
+    if (a && a.note && !r.len) return `<div class="rail__note">${esc(a.note)}</div>`;
+    if (r.auto === 'p' && !r.done) return `<div class="rail__note">לפי ${r.pad ? `דף ${esc(r.pad)} ל` : 'הדף ל'}פאדי, כי בהזמנה אין מידות. כדאי לוודא</div>`;
+    return '';
+  }
+
   function railsCard(day, list) {
     const rs = railsOf(day);
     const pieces = rs.length;
     const meters = rs.reduce((a, r) => a + num(r.len), 0);
-    const names = [...new Set(list.map(j => j.name).filter(Boolean))].map(n => `<option value="${esc(n)}">`).join('');
+    const short = n => { const w = window.ViRails && /\d/.test(n) ? ViRails.wordsOf(n).join(' ') : ''; return w || n; };
+    const open = rows('orders').filter(o => !['שולם', 'לא רלוונטי'].includes(o.status) && !o.installDone).map(o => custOf(o).name);
+    const names = [...new Set(list.map(j => short(j.name || '')).concat(open).map(n => String(n || '').replace(/[\u200e\u200f\u202a-\u202e]/g, '').trim()).filter(Boolean))].map(n => `<option value="${esc(n)}">`).join('');
     return `<section class="card set rails">
       <h3>הכנת מסילות${rs.length ? `<small>${pieces} מסילות · ${Math.round(meters * 100) / 100} מטר</small>` : ''}</h3>
       ${rs.length ? `<div class="rail head"><span>מוכן</span><span>שם</span><span>אורך (מטר)</span><span></span></div>
@@ -207,7 +276,7 @@
         <input data-r="who" list="rail-names" value="${esc(r.who || '')}" placeholder="שם" aria-label="שם">
         <input data-r="len" inputmode="decimal" value="${esc(r.len || '')}" placeholder="2.30" aria-label="אורך במטר">
         <button type="button" class="rail__rm" data-rail-rm aria-label="מחיקת השורה">×</button>
-      </div>`).join('')}<datalist id="rail-names">${names}</datalist>` : '<p class="muted" style="margin:0 0 10px">מה צריך לחתוך ולהכין למסילות של היום הזה.</p>'}
+      </div>${railNote(r)}`).join('')}<datalist id="rail-names">${names}</datalist>` : '<p class="muted" style="margin:0 0 10px">כותבים שם של לקוח, והמסילות שלו נכנסות לבד לפי הרוחב שבהזמנה.</p>'}
       <button type="button" class="btn btn--ghost btn--sm" style="margin-top:8px" data-rail-add="${esc(day)}">${h.icon('plus')}עוד מסילה</button>
     </section>`;
   }
@@ -396,7 +465,9 @@
     if (!onLz()) return;
     const rin = e.target.closest('[data-rail] [data-r]');
     if (rin) {
-      setRail(rin.closest('[data-rail]').dataset.rail, { [rin.dataset.r]: rin.value.trim() });
+      const rid = rin.closest('[data-rail]').dataset.rail;
+      setRail(rid, railEdit(rin));
+      if (rin.dataset.r === 'who') runAuto(rid);
       return;
     }
     const gl = e.target.closest('[data-lz-grplink]');
@@ -423,7 +494,7 @@
     if (radd) {
       flushRails(radd.dataset.railAdd);
       await h.save(RAILS, { id: uuid(), date: radd.dataset.railAdd, len: '', qty: '1', who: '', done: false, order: Date.now() });
-      h.render(); setTimeout(() => { const ins = document.querySelectorAll('[data-r="len"]'); ins[ins.length - 1]?.focus(); }, 0);
+      h.render(); setTimeout(() => { const ins = document.querySelectorAll('[data-r="who"]'); ins[ins.length - 1]?.focus(); }, 0);
       return;
     }
     const od = t.closest('[data-lz-odone]');
@@ -437,6 +508,8 @@
       }
       return;
     }
+    const rp = t.closest('[data-rail-pick]');
+    if (rp) { const a = railAsk[rp.dataset.id], o = a && a.options && a.options[+rp.dataset.railPick]; if (o) await runAuto(rp.dataset.id, o); return; }
     const rok = t.closest('[data-rail-ok]');
     if (rok) { const r = rows(RAILS).find(x => x.id === rok.closest('[data-rail]').dataset.rail); if (r) { flushRails(r.date); await setRail(r.id, { done: !({ ...r, ...drafts[r.id] }).done }); h.render(); } return; }
     const rrm = t.closest('[data-rail-rm]');

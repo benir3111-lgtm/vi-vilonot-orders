@@ -270,7 +270,7 @@
   document.body.append(fab);
 
   let box = null, text = '', base = '', acts = [], missed = [], live = false, rec = null, state = '', busy = false, bad = {}, goTo = '', edited = false, userStop = false, saved = '';
-  const EX = ['יהל שילם 500 במזומן', 'תוסיף מסילה ליהל 3.55', 'קניתי מאלי בד קרפ ליהל ב-762', 'שילמתי לפאדי 2,000 בהעברה', 'לקוח חדש רותי כהן, טלפון, עיר ומחיר', 'התקנה ליהל מחר בשעה 10', 'דף לפאדי ליהל, סלון גובה 260 רוחב 320, קפל אמריקאי, שטייף 15', 'תשלח את הלו״ז של מחר לקבוצה', 'תמחק את המסילה של יהל', 'כמה יהל חייב?'];
+  const EX = ['יהל שילם 500 במזומן', 'תוסיף מסילה ליהל 3.55', 'תכין מסילות ליהל', 'קניתי מאלי בד קרפ ליהל ב-762', 'שילמתי לפאדי 2,000 בהעברה', 'לקוח חדש רותי כהן, טלפון, עיר ומחיר', 'התקנה ליהל מחר בשעה 10', 'דף לפאדי ליהל, סלון גובה 260 רוחב 320, קפל אמריקאי, שטייף 15', 'תשלח את הלו״ז של מחר לקבוצה', 'תמחק את המסילה של יהל', 'כמה יהל חייב?'];
   const EXPAD = ['סלון גובה 260 רוחב 320 חצי כן', 'חדר שינה גובה 250 רוחב 180', 'עוד חלון אותו דבר', 'קפל אמריקאי, שטייף 15', 'פי 2.5, סיכה 8, מכפלת 10', 'כמות בד 12 מטר, פשתן'];
   const db = () => ({ customers: rows('customers'), orders: rows('orders'), suppliers: rows('suppliers'), rails: rows('rail_prep'), jobs: rows('install_jobs'), pads: rows('fadi_pad'), pad: window.ViPad && ViPad.current(), purchases: rows('purchases'), supplierPayments: rows('supplierPayments') });
 
@@ -279,7 +279,17 @@
     if (!text.trim()) { acts = []; missed = []; return; }
     let r; try { r = P.parse(text, db()); } catch (_) { r = { actions: [], missed: [text] }; }
     if (!r.actions.length && !r.missed.length) r.missed = [text];
-    acts = r.actions.map(a => (a.kind === 'pad' ? padFill(a) : a)); edited = false; missed = r.missed;
+    acts = r.actions.flatMap(a => (a.kind === 'pad' ? [padFill(a)] : railFill(a))); edited = false; missed = r.missed;
+  }
+  // "מסילות לשלזינגר" בלי אורך: האורך נלקח מהמידות שבהזמנה
+  function railFill(a) {
+    if (a.kind !== 'rail' || a.v.len || !a.v.who || !window.ViRails) return [a];
+    const hit = ViRails.lookup(a.v.who, a.v.date, db()).exact; if (!hit) return [a];
+    const key = ViRails.wordsOf(hit.name).join(' ');
+    const lens = ViRails.missing(hit.lens, rows('rail_prep').filter(r => r.date === a.v.date && (r.ord === hit.id || ViRails.wordsOf(r.who).join(' ') === key)).map(r => r.len));
+    if (!lens.length) return [{ ...a, warn: `כל המסילות של ${hit.name} כבר רשומות ביום הזה` }];
+    const warn = [a.warn === 'לא שמעתי אורך' ? '' : a.warn, hit.src === 'p' ? 'האורך לפי הדף לפאדי, כדאי לוודא' : ''].filter(Boolean).join('. ');
+    return lens.map(len => ({ ...a, v: { ...a.v, len }, warn }));
   }
   const val = (x, v) => (typeof x === 'function' ? x(v) : x);
   const shown = a => KINDS[a.kind].fields.filter(f => !f[5] || f[5](a.v));

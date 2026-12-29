@@ -607,6 +607,6 @@
     return { actions: out, missed };
   }
 
-  root.ViVoiceParse = { parse, isPad: (text, db) => { const c = clean(text); return padStart(c, c) || Boolean(db.pad && PADKEY.test(c)); }, toDigits: s => toDigits(clean(s).trim()), ymd };
+  root.ViVoiceParse = { findNames, nameParts, parse, isPad: (text, db) => { const c = clean(text); return padStart(c, c) || Boolean(db.pad && PADKEY.test(c)); }, toDigits: s => toDigits(clean(s).trim()), ymd };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.ViVoiceParse;
 })(typeof window !== 'undefined' ? window : globalThis);
