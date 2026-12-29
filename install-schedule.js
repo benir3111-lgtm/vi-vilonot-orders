@@ -223,7 +223,7 @@
         </div>
 
         ${railsCard(day, list)}
-        ${window.ViParts ? ViParts.card() : ''}
+        ${window.ViParts ? ViParts.card(day) : ''}
 
         ${window.ViRoute && list.length > 1 ? ViRoute.card(day) : ''}
 
@@ -447,7 +447,7 @@
   // לפקודות בדיבור: מה יישלח למתקין ביום הזה, ולאיזה מספר
   window.ViInstall = {
     // לסידור המסלול (route.js)
-    base: baseJobs, flush: flushRails, installer, editing: () => Boolean(editing),
+    base: baseJobs, flush: flushRails, rails: () => rows(RAILS).map(r => ({ ...r, ...drafts[r.id] })), installer, editing: () => Boolean(editing),
     saveInstaller: patch => h.save(SET, { ...(installer().id ? installer() : { id: uuid() }), ...patch }),
     anySent: day => Object.values(sentAll()[day] || {}).some(x => Object.keys(x).length),
     has: day => jobsOf(day).some(j => !j.done) || railsOf(day).some(r => r.len || r.who),
@@ -469,7 +469,7 @@
     if (rin) {
       const rid = rin.closest('[data-rail]').dataset.rail;
       setRail(rid, railEdit(rin));
-      if (rin.dataset.r === 'who') runAuto(rid);
+      if (rin.dataset.r === 'who') runAuto(rid); else if (window.ViParts) ViParts.draw();
       return;
     }
     const gl = e.target.closest('[data-lz-grplink]');
@@ -513,9 +513,9 @@
     const rp = t.closest('[data-rail-pick]');
     if (rp) { const a = railAsk[rp.dataset.id], o = a && a.options && a.options[+rp.dataset.railPick]; if (o) await runAuto(rp.dataset.id, o); return; }
     const rok = t.closest('[data-rail-ok]');
-    if (rok) { const r = rows(RAILS).find(x => x.id === rok.closest('[data-rail]').dataset.rail); if (r) { flushRails(r.date); await setRail(r.id, { done: !({ ...r, ...drafts[r.id] }).done }); h.render(); } return; }
+    if (rok) { const r = rows(RAILS).find(x => x.id === rok.closest('[data-rail]').dataset.rail); if (r) { flushRails(r.date); const to = !({ ...r, ...drafts[r.id] }).done; await setRail(r.id, { done: to, doneAt: to ? new Date().toISOString() : '' }); h.render(); } return; }
     const rrm = t.closest('[data-rail-rm]');
-    if (rrm) { const id = rrm.closest('[data-rail]').dataset.rail; delete drafts[id]; await h.remove(RAILS, id); h.render(); return; }
+    if (rrm) { const id = rrm.closest('[data-rail]').dataset.rail, gone = railRow(id); if (gone && gone.done && window.ViParts) ViParts.freeze(); delete drafts[id]; await h.remove(RAILS, id); h.render(); return; }
     if (t.closest('[data-lz-new]')) { editing = 'new'; h.render(); setTimeout(() => document.getElementById('lz-name-0')?.focus(), 0); return; }
     if (t.closest('[data-lz-cancel]')) { editing = null; h.render(); return; }
     const ed = t.closest('[data-lz-edit]');

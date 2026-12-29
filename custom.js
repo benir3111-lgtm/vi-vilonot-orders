@@ -328,6 +328,7 @@
       wrap.innerHTML = `<a class="card set" href="#/x/money" style="display:flex;justify-content:space-between;align-items:center;text-decoration:none;color:inherit">
           <span><small class="muted">רווח החודש</small><br><b class="ltr" style="font-size:28px;color:var(--accent)">${m$(s.profit)}</b></span>
           <span class="muted" style="text-align:left">מכירות <span class="ltr">${m$(s.sales)}</span><br>לגבות <span class="ltr">${m$(sum(rows('orders').filter(confirmed), leftOf))}</span><br>לשלם לספקים <span class="ltr">${m$(sum(rows('suppliers'), s => Math.max(0, supplierDebt(s).owe)))}</span></span></a>
+        ${window.ViParts ? ViParts.homeHtml() : ''}
         ${lateList.length ? `<section class="section"><div class="section__head"><h2 style="color:var(--c-red)">עברו ${LATE_DAYS} יום ועוד לא הותקנו</h2></div><div class="list">${lateList.map(o => h.itemHtml(h.table('orders'), o)).join('')}</div></section>` : ''}`;
       kpis.after(wrap);
       // בענן, בכניסה הראשונה: מוסיפים לבד את שמות הספקים (פאדי, אלי, מרסל)
