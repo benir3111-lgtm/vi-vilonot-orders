@@ -1,7 +1,7 @@
 // שומר את קבצי המערכת בטלפון, כדי שהיא תיפתח מהר גם עם קליטה חלשה.
 // הנתונים עצמם תמיד מגיעים מהענן.
-const CACHE = 'vi-orders-v92';
-const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'blueprint.js', 'config.js', 'custom.js', 'pin-lock.js', 'quote-pdf.js', 'customer-picker.js', 'signature.js', 'push.js', 'fadi-pad.js', 'install-red.js', 'route.js', 'nav.js', 'rails.js', 'part-pics.js', 'parts.js', 'install-schedule.js', 'visits-parse.js', 'visits.js', 'ready.js', 'sheet-sync.js', 'sheet-script.txt', 'trash.js', 'voice-parse.js', 'voice.js', 'assets/logo.png', 'import-data.js', 'import-loader.js', 'icon.svg', 'manifest.webmanifest'];
+const CACHE = 'vi-orders-v93';
+const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'blueprint.js', 'config.js', 'custom.js', 'pin-lock.js', 'quote-pdf.js', 'customer-picker.js', 'signature.js', 'push.js', 'fadi-name.js', 'fadi-pad.js', 'install-red.js', 'route.js', 'nav.js', 'rails.js', 'part-pics.js', 'parts.js', 'install-schedule.js', 'visits-parse.js', 'visits.js', 'ready.js', 'sheet-sync.js', 'sheet-script.txt', 'trash.js', 'voice-parse.js', 'voice.js', 'assets/logo.png', 'import-data.js', 'import-loader.js', 'icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
