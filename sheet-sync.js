@@ -4,7 +4,7 @@
   const h = window.LazyApp && LazyApp.helpers, C = window.APP_CONFIG || {};
   if (!h || !h.saveSettings) return;
   let tpl = '';
-  const load = async () => { if (!tpl) { const r = await fetch('sheet-script.txt?v=102'); if (!r.ok) throw new Error('no script'); tpl = await r.text(); } return tpl; };
+  const load = async () => { if (!tpl) { const r = await fetch('sheet-script.txt?v=103'); if (!r.ok) throw new Error('no script'); tpl = await r.text(); } return tpl; };
   const status = () => (h.rows.sheet_sync || [])[0];
   function ago(at) { const m = Math.max(0, Math.round((Date.now() - new Date(at)) / 60000)); return m < 1 ? 'עכשיו' : m < 60 ? `לפני ${m} דקות` : m < 1440 ? `לפני ${Math.round(m / 60)} שעות` : `לפני ${Math.round(m / 1440)} ימים`; }
   async function code() {
@@ -42,14 +42,16 @@
         <div class="f"><label for="vi-gmap">הקישור מגוגל</label><input id="vi-gmap" type="url" dir="ltr" data-gmap value="${h.esc(h.settings.mapsUrl || '')}" placeholder="https://script.google.com/macros/s/.../exec"></div></details>`;
   }
   const app = document.getElementById('app');
-  new MutationObserver(() => {
+  const place = () => {
     const root = app.querySelector('.app');
     if (!root || !location.hash.startsWith('#/settings') || root.querySelector('.vi-sheet-card')) return;
     const sec = document.createElement('section'); sec.className = 'card set vi-sheet-card';
     const after = root.querySelector('.vi-push-card') || root.querySelector('.card.set');
     if (after) after.after(sec); else root.append(sec);
     paint(sec); load().catch(() => {});
-  }).observe(app, { childList: true, subtree: true });
+  };
+  new MutationObserver(place).observe(app, { childList: true, subtree: true });
+  place(); // גם כשנכנסים ישר להגדרות
   app.addEventListener('change', async e => {
     const g = e.target.closest('[data-gmap]'); if (!g || !window.ViRoute) return;
     const u = g.value.trim(), old = h.settings.mapsUrl || '';
