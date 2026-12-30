@@ -93,6 +93,17 @@
         d.rows = v.rows.filter(r => r.h || r.w || r.room); if (!d.rows.length) d.rows = [{ half: '', h: '', w: '' }];
         const undo = await ViPad.put(d); goTo = '#/x/fadi?id=' + d.id; return undo;
       } },
+    marcelPad: { title: v => (v.base && v.base.num ? `המשך דף מס׳ ${v.base.num} למרסל` : v.rows.length > 1 ? `${v.rows.length} דפים למרסל` : 'דף למרסל'), icon: 'file', fields: [['customer', 'שם הלקוח', 'text', null, true], ['order', 'הזמנה', 'select', () => [['', 'בלי הזמנה']].concat(orderOpts())], ['date', 'תאריך', 'date', null, true], ['rows', 'מידות', 'wins', ['אורך', 'לחלק']], ['parts', 'לכמה חלקים', 'money', null, false, v => v.parts || v.rows.some(r => r.half === 'כן')], ['fabricType', 'סוג הבד', 'text'], ['m', 'מכפלת', 'text'], ['pleat', 'קפל', 'select', () => [['', 'לא נבחר']].concat(ViMarcel.pleats.map(x => [x, x]))], ['roman', 'רומי', 'select', () => [['', 'לא רומי']].concat(ViMarcel.romans.map(x => [x, x]))], ['notes', 'הערות', 'text']],
+      hint: v => (v.rows.length > 1 ? 'כל חלון נכנס לדף משלו. אחרי האישור הדפים ייפתחו, ומשם שולחים למרסל' : 'אחרי האישור הדף ייפתח, ומשם שולחים למרסל'),
+      run: async v => {
+        const { base, order, rows: list, ...f } = v, wins = list.filter(r => r.h || r.w || r.room || r.half);
+        const pagesNew = (wins.length ? wins : [{}]).map((r, i) => {
+          const b = base && !i ? base : { ...ViMarcel.blank(order), ...(base ? { sign: base.sign } : {}) };
+          const split = r.half || (f.parts && !wins.some(x => x.half) ? 'כן' : '');
+          return { ...b, ...f, fabricType: f.fabricType || b.fabricType, orderId: order || '', rows: [{ room: r.room || '', h: r.h || '', w: r.w || '' }], split, parts: split === 'כן' ? f.parts || '' : '' };
+        });
+        const undo = await ViMarcel.putMany(pagesNew); goTo = '#/x/marcel?id=' + pagesNew[0].id; return undo;
+      } },
     rail: { title: () => 'מסילה להכין', icon: 'wrench', fields: [['who', 'שם', 'text', null, true], ['len', 'אורך (מטר)', 'money', null, true], DATE],
       run: async v => {
         const undo = await add('rail_prep', { date: v.date, len: String(v.len).trim(), qty: '1', who: v.who, done: false, order: Date.now() });
@@ -170,6 +181,19 @@
     const keep = k => v[k] || base[k] || '';
     a.v = { order: v.order || base.orderId || '', rows: out, base };
     ['customer', 'date', 'pleat', 'steif', 'p', 's', 'm', 'qty', 'fabricType'].forEach(k => { a.v[k] = keep(k); });
+    return a;
+  }
+  // אותו דבר לדף של מרסל: המידה הראשונה ממלאת את הדף שפתוח, וחלון נוסף הוא דף חדש
+  function marcelFill(a) {
+    const v = a.v, base = a.cont && window.ViMarcel ? ViMarcel.current() : null;
+    if (!base) { v.date = v.date || today(); return a; }
+    const b = (base.rows || [])[0] || {}, first = { room: b.room || '', h: b.h || '', w: b.w || '', half: base.split || '' }, out = [first];
+    v.rows.forEach((r, i) => {
+      const clash = (r.h && first.h && r.w && first.w) || (r.room && first.room && r.room !== first.room);
+      if (!i && !clash) ['room', 'h', 'w', 'half'].forEach(k => { if (r[k]) first[k] = r[k]; }); else out.push(r);
+    });
+    a.v = { order: v.order || base.orderId || '', rows: out, base, notes: [base.notes, v.notes].filter(Boolean).join('\n') };
+    ['customer', 'date', 'fabricType', 'parts', 'm', 'pleat', 'roman'].forEach(k => { a.v[k] = v[k] || base[k] || ''; });
     return a;
   }
   function newOrder(v) {
@@ -294,17 +318,18 @@
 
   let box = null, text = '', base = '', acts = [], missed = [], live = false, rec = null, state = '', busy = false, bad = {}, goTo = '', edited = false, userStop = false, saved = '';
   const EX = ['יהל שילם 500 במזומן', 'תוסיף מסילה ליהל 3.55', 'תכין מסילות ליהל', 'קניתי מאלי בד קרפ ליהל ב-762', 'שילמתי לפאדי 2,000 בהעברה', 'לקוח חדש רותי כהן, טלפון, עיר ומחיר', 'התקנה ליהל מחר בשעה 10', 'הצעת מחיר לכהן, לוי ופרידמן מחר', 'דף לפאדי ליהל, סלון גובה 260 רוחב 320, קפל אמריקאי, שטייף 15', 'תשלח את הלו״ז של מחר לקבוצה', 'תמחק את המסילה של יהל', 'כמה יהל חייב?'];
+  const EXMAR = ['סלון רוחב 3.42 אורך 2.60', 'לחלק לשניים, קפל בננה', 'רומאי רך', 'מכפלת 10, בד פשתן', 'הערה לתפור עם רצועת חיזוק'];
   const EXPAD = ['סלון גובה 260 רוחב 320 חצי כן', 'חדר שינה גובה 250 רוחב 180', 'עוד חלון אותו דבר', 'קפל אמריקאי, שטייף 15', 'פי 2.5, סיכה 8, מכפלת 10', 'כמות בד 12 מטר, פשתן'];
   const EXVIS = ['כהן, לוי ופרידמן', 'משפחת גרוס מבני ברק', 'הצעת מחיר לוייס מחר', 'תמחק את הביקור של לוי'];
   const onVisits = () => (location.hash.startsWith('#/x/visits') && window.ViVisits ? ViVisits.day() : '');
-  const db = () => ({ visits: rows('visits'), visitDay: onVisits(), customers: rows('customers'), orders: rows('orders'), suppliers: rows('suppliers'), rails: rows('rail_prep'), jobs: rows('install_jobs'), pads: rows('fadi_pad'), pad: window.ViPad && ViPad.current(), purchases: rows('purchases'), supplierPayments: rows('supplierPayments') });
+  const db = () => ({ visits: rows('visits'), visitDay: onVisits(), customers: rows('customers'), orders: rows('orders'), suppliers: rows('suppliers'), rails: rows('rail_prep'), jobs: rows('install_jobs'), pads: rows('fadi_pad'), pad: window.ViPad && ViPad.current(), mpad: window.ViMarcel && ViMarcel.current(), purchases: rows('purchases'), supplierPayments: rows('supplierPayments') });
 
   function understand() {
     bad = {}; saved = '';
     if (!text.trim()) { acts = []; missed = []; return; }
     let r; try { r = P.parse(text, db()); } catch (_) { r = { actions: [], missed: [text] }; }
     if (!r.actions.length && !r.missed.length) r.missed = [text];
-    acts = r.actions.flatMap(a => (a.kind === 'pad' ? [padFill(a)] : railFill(a))); edited = false; missed = r.missed;
+    acts = r.actions.flatMap(a => (a.kind === 'pad' ? [padFill(a)] : a.kind === 'marcelPad' ? [marcelFill(a)] : railFill(a))); edited = false; missed = r.missed;
   }
   // "מסילות לשלזינגר" בלי אורך: האורך נלקח מהמידות שבהזמנה
   function railFill(a) {
@@ -322,8 +347,9 @@
     const [k, label, type, opts] = f, v = a.v[k] == null ? '' : a.v[k], attr = `data-vx="${i}" data-k="${k}" aria-label="${esc(label)}"`;
     let inp;
     if (type === 'wins') {
+      const [tall, half] = opts || ['גובה', 'חצי'];
       const one = (r, n, key, ph, mode) => `<input data-vx="${i}" data-k="rows" data-n="${n}" data-c="${key}" value="${esc(r[key] || '')}" placeholder="${ph}" aria-label="${ph}, חלון ${n + 1}" ${mode}>`;
-      return `<div class="vx-wins"><div class="vx-win head"><span>חדר</span><span>גובה</span><span>רוחב</span><span>חצי</span><span></span></div>${v ? v.map((r, n) => `<div class="vx-win">${one(r, n, 'room', 'חדר', '')}${one(r, n, 'h', 'גובה', 'inputmode="decimal" dir="ltr"')}${one(r, n, 'w', 'רוחב', 'inputmode="decimal" dir="ltr"')}<select data-vx="${i}" data-k="rows" data-n="${n}" data-c="half" aria-label="חצי, חלון ${n + 1}">${['', 'כן', 'לא'].map(x => `<option ${x === (r.half || '') ? 'selected' : ''} value="${x}">${x || '-'}</option>`).join('')}</select><button type="button" data-vx-rmwin="${i}" data-n="${n}" aria-label="הורדת חלון ${n + 1}">×</button></div>`).join('') : ''}${v && v.length ? '' : '<p class="vx-hint">עוד לא נאמרו מידות</p>'}</div>`;
+      return `<div class="vx-wins"><div class="vx-win head"><span>חדר</span><span>${tall}</span><span>רוחב</span><span>${half}</span><span></span></div>${v ? v.map((r, n) => `<div class="vx-win">${one(r, n, 'room', 'חדר', '')}${one(r, n, 'h', tall, 'inputmode="decimal" dir="ltr"')}${one(r, n, 'w', 'רוחב', 'inputmode="decimal" dir="ltr"')}<select data-vx="${i}" data-k="rows" data-n="${n}" data-c="half" aria-label="${half}, חלון ${n + 1}">${['', 'כן', 'לא'].map(x => `<option ${x === (r.half || '') ? 'selected' : ''} value="${x}">${x || '-'}</option>`).join('')}</select><button type="button" data-vx-rmwin="${i}" data-n="${n}" aria-label="הורדת חלון ${n + 1}">×</button></div>`).join('') : ''}${v && v.length ? '' : '<p class="vx-hint">עוד לא נאמרו מידות</p>'}</div>`;
     }
     if (type === 'select') {
       const list = opts(a), blank = !list.some(o => o[0] === '') && (!v || !list.some(o => String(o[0]) === String(v)));
@@ -348,7 +374,7 @@
       <p class="vx-hint" data-vx-hint="${i}">${esc(hint || '')}</p>${bad['e' + i] ? `<p class="vx-err" role="alert">${esc(bad['e' + i])}</p>` : ''}</section>`;
   }
   // משפט שלא הובן: בוחרים מה זה, והכרטיס נפתח עם מה שכן נקלט. ככה תמיד אפשר להגיע לאישור
-  const PICK = [['payment', 'לקוח שילם', 'שילם'], ['supplierPay', 'שילמתי לספק', 'שילמתי'], ['purchase', 'קנייה מספק', 'קניתי'], ['rail', 'מסילה', 'מסילה'], ['install', 'התקנה', 'התקנה'], ['quoteVisit', 'ביקור להצעה', 'הצעת מחיר אצל'], ['pad', 'דף לפאדי', 'דף לפאדי'], ['newCustomer', 'לקוח חדש', 'לקוח חדש'], ['newOrder', 'הזמנה חדשה', 'הזמנה חדשה'], ['note', 'הערה', 'הערה']];
+  const PICK = [['payment', 'לקוח שילם', 'שילם'], ['supplierPay', 'שילמתי לספק', 'שילמתי'], ['purchase', 'קנייה מספק', 'קניתי'], ['rail', 'מסילה', 'מסילה'], ['install', 'התקנה', 'התקנה'], ['quoteVisit', 'ביקור להצעה', 'הצעת מחיר אצל'], ['pad', 'דף לפאדי', 'דף לפאדי'], ['marcelPad', 'דף למרסל', 'דף למרסל'], ['newCustomer', 'לקוח חדש', 'לקוח חדש'], ['newOrder', 'הזמנה חדשה', 'הזמנה חדשה'], ['note', 'הערה', 'הערה']];
   function choose(kind) {
     const said = missed.join(' '), p = PICK.find(x => x[0] === kind);
     let a = null;
@@ -356,6 +382,7 @@
     if (!a) a = { kind, v: { date: today(), withOrder: 'כן', rows: [], what: kind === 'supplierPay' ? 'תשלום' : '' }, warn: '' };
     if (kind === 'note' && !a.v.note) a.v.note = said;
     if (kind === 'pad') a = padFill(a);
+    if (kind === 'marcelPad') a = marcelFill(a);
     acts.push(a); missed = []; edited = true; draw();
   }
   function draw() {
@@ -369,7 +396,7 @@
       <textarea data-vx-text aria-label="מה ששמעתי" placeholder="כאן יופיע מה שאמרת. אפשר גם לתקן או לכתוב" ${live ? 'readonly' : ''}>${esc(text)}</textarea>
       ${!live && missed.length ? `<p class="vx-warn">לא הבנתי: "${esc(missed.join('", "'))}". אפשר לתקן את הטקסט למעלה, או לבחור מה זה:</p><div class="vx-pick">${PICK.map(x => `<button type="button" class="btn btn--ghost btn--sm" data-vx-pick="${x[0]}">${x[1]}</button>`).join('')}</div>` : ''}
       ${live ? '' : acts.map(cardHtml).join('')}
-      ${!text && !live ? `<ul class="vx-ex">${(window.ViPad && ViPad.current() ? EXPAD : onVisits() ? EXVIS : EX).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+      ${!text && !live ? `<ul class="vx-ex">${(window.ViMarcel && ViMarcel.current() ? EXMAR : window.ViPad && ViPad.current() ? EXPAD : onVisits() ? EXVIS : EX).map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
       ${live ? '<div class="vx-acts"><button type="button" class="btn btn--primary" data-vx-mic>סיימתי, להמשיך לאישור</button></div>' : ''}
       ${live || !text || edited || busy || !doing.length ? '' : `<button type="button" class="btn btn--ghost vx-more" data-vx-mic>${MIC}להמשיך לדבר</button>`}
       ${live || !text ? '' : `<div class="vx-acts">${doing.length ? `<button type="button" class="btn btn--primary" data-vx-ok ${busy ? 'disabled' : ''}>${busy ? 'שומר...' : doing.length > 1 ? `אישור, לשמור ${doing.length}` : 'אישור ושמירה'}</button>` : ''}<button type="button" class="btn btn--ghost" data-vx-again ${busy ? 'disabled' : ''}>${doing.length ? 'להקליט שוב' : 'עוד פקודה'}</button></div>`}

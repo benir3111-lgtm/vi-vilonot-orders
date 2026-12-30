@@ -549,7 +549,7 @@
       const w = t.slice(from).trim().split(' ');
       let end = w.findIndex((x, i) => i && (/^\d|\|/.test(x) || PADKEY.test(` ${x} `) || roomOf(x) || /^(?:היום|מחר|אתמול|בתאריך|תאריך|מידות|ה?בד|חדר|פינת)$/.test(x) || FABRICS.includes(x.replace(/^[בהו]/, ''))));
       if (end < 0) end = w.length;
-      const FILL = /^(?:ה?דף|חדש|לפאדי|לפדי|פאדי|למתפרה|הזמנת|עבודה|תוסיף|תוסיפי|תמלא|תמלאי|תפתח|תעשה|תכין|תרשום|תרשמי|תכניס|לי|של|עבור|בשביל|ללקוח|הלקוח|לקוח|ללקוחה|שם|בשם|זה|הוא|עם|את|ו)$/;
+      const FILL = /^(?:ה?דף|חדש|לפאדי|לפדי|פאדי|למרסל|מרסל|למתפרה|הזמנת|עבודה|תוסיף|תוסיפי|תמלא|תמלאי|תפתח|תעשה|תכין|תרשום|תרשמי|תכניס|לי|של|עבור|בשביל|ללקוח|הלקוח|לקוח|ללקוחה|שם|בשם|זה|הוא|עם|את|ו)$/;
       const head = w.slice(0, end), names = head.filter(x => !FILL.test(x));
       const f = findNames(db.customers || [], names), top = f[0];
       if (top) {
@@ -577,7 +577,7 @@
     // המידות: עוברים מילה מילה, וכל חדר, "חלון" או מידה חוזרת פותחים חלון חדש
     const label0 = x => /^[ובה]{0,2}(?:גובה|רוחב)$/.test(x || '');
     t = t.replace(/ \d+ (?=חלונות )/, ' ');
-    const cm = x => (x < 10 ? Math.round(x * 100) : x);
+    const cm = x => (x < 10 ? Math.round(x * 1000) / 10 : x);
     const w = t.replace(/ [xX×*](?= )/g, ' על ').replace(/ ו?(?:סמ|סנטימטר|סנטימטרים|מטר|מטרים|סנטים)(?= )/g, ' ').trim().split(/ +/).filter(Boolean);
     // "260 גובה 320 רוחב": כשהמספר נאמר לפני המילה
     const fl = w.findIndex(label0), after = fl > 0 && /^\d/.test(w[fl - 1]) && !/^\d/.test(w[w.length - 1]) && !label0(w[fl - 2]);
@@ -635,25 +635,51 @@
     return { kind: 'pad', cont: Boolean(cont), v, warn: warn.join('. ') };
   }
 
+  // ---------- דף למרסל: אותו זיהוי, עם מה שיש בדף שלו (אורך, חלוקה, רומי, הערות). כל חלון הוא דף ----------
+  const MKEY = / [ובהל]{0,2}(?:אורך|לחלק|מחולק|רומאי|רומי|חלקים)(?= )/;
+  const NOTE = / ו?ה?הער(?:ה|ות)(?= )/;
+  const marcelStart = seg => MARCEL.test(seg) && / (?:ה?דף|הזמנת עבודה)(?= )/.test(seg) && !PRICE.test(seg) && !RE.del.test(seg) && !RE.ask.test(seg) && !SEND.test(seg) && !/ (?:תפתח|תפתחי|תראה|תראי)(?= )/.test(seg) && !/ דף (?:מספר |מס )\d/.test(seg);
+  function parseMarcel(raw, db, now, cont) {
+    let t = ' ' + raw.trim() + ' ', roman = '', notes = '', parts = '';
+    t = t.replace(/ ו?ה?הער(?:ה|ות) ([^|]+)/, (_, x) => { notes = x.trim().replace(/_/g, ' '); return ' | '; });
+    t = ' ' + toDigits(t) + ' ';
+    t = t.replace(/ ו?(?:ה?וילון )?(?:רומאי|רומי)(?: הוא)? (רך|קשיח)(?= )/, (_, x) => { roman = x; return ' | '; });
+    t = t.replace(/ ו?(?:לא לחלק|בלי חלוקה|בלי לחלק|(?:ב?חלק|חתיכה) (?:אחד|אחת|1))(?= )/g, ' חצי לא ')
+      .replace(/ ו?(?:לחלק|מחולק|חלוקה)(?: אותו| אותה)?(?: ל[ -]?(\d+)| (\d)(?= חלקים)|( לשניים| לשנים| לשתיים| לשתים))?(?: חלקים)?(?= )/g, (_, a, b, c) => { parts = a || b || (c ? '2' : '') || parts; return ' חצי כן '; })
+      .replace(/ ([ובה]{0,2})אורך(?= )/g, ' $1גובה');
+    const r = parsePad(t.trim(), db, now, cont), v = r.kind === 'pad' ? r.v : { rows: [] };
+    const m = x => (x ? (n => (n.toFixed(3).endsWith('0') ? n.toFixed(2) : n.toFixed(3)))(+x / 100) : '');
+    v.rows = v.rows.map(x => ({ ...x, h: m(x.h), w: m(x.w) }));
+    if (v.halfAll && !v.rows.length && cont) v.rows = [{ room: '', h: '', w: '', half: v.halfAll }];
+    // מה שאין לו מקום בדף של מרסל נכנס להערות
+    const extra = [['steif', 'שטייף'], ['p', 'פי'], ['s', 'סיכה'], ['qty', 'כמות הבד:']].filter(([k]) => v[k]).map(([k, l]) => `${l} ${v[k]}`);
+    if (['אמריקאי', 'פרוס'].includes(v.pleat)) { extra.unshift('קפל ' + v.pleat); v.pleat = ''; }
+    const out = { order: v.order || '', customer: v.customer || '', date: v.date || '', fabricType: v.fabricType || '', rows: v.rows, parts, m: v.m || '', pleat: v.pleat || '', roman, notes: [...extra, notes].filter(Boolean).join('. ') };
+    if (!cont && !out.rows.length && !['parts', 'm', 'pleat', 'roman', 'notes'].some(k => out[k])) return { kind: 'open', v: { hash: '#/x/marcel?new=1' + (out.order ? '&order=' + out.order : '') } };
+    return { kind: 'marcelPad', cont: Boolean(cont), v: out, warn: r.warn || '' };
+  }
+
   // המשך של אותו סוג פעולה: "מסילה ליהל 3.55, לשינפלד 3.22"
   const CARRY = { rail: 'מסילה', payment: 'שילם', purchase: 'קניתי', supplierPay: 'שילמתי', install: 'התקנה', status: '' };
   function parse(text, db, today) {
     const now = today ? new Date(today) : new Date(); now.setHours(0, 0, 0, 0);
     const verbs = 'תוסיף|תוסיפי|תרשום|תרשמי|תכניס|תמחק|תוריד|תבטל|קניתי|שילמתי|קיבלתי|העברתי|נתתי|תפתח|תקבע|תעדכן|תשלח|תשלחי|לקוח חדש|לקוחה חדשה|הזמנה חדשה';
     const segs = clean(text).split(new RegExp(`\\n|\\.(?=\\s)|,(?!\\d)| ו?אחר כך (?=)| ואז (?=)| וגם (?=)| ו(?=(?:${verbs}) )| ו(?=[א-ת_]+(?: [א-ת_]+)? (?:שילם|שילמה|שילמו|נתן|נתנה|העביר|העבירה|מוכן|מוכנה) )`)).map(s => ' ' + s.replace(/[,.](?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim() + ' ').filter(s => s.trim())
-      .flatMap(s => { const p = s.split(/(?= דף (?:חדש )?(?:לפאדי|למתפרה)(?= ))/); return p.length > 1 && /\d/.test(p[0]) ? p.map(x => x + ' ') : p.length > 2 ? [p[0] + p[1]].concat(p.slice(2)).map(x => x + ' ') : [s]; });
+      .flatMap(s => { const p = s.split(/(?= דף (?:חדש )?(?:לפאדי|למתפרה|למרסל)(?= ))/); return p.length > 1 && /\d/.test(p[0]) ? p.map(x => x + ' ') : p.length > 2 ? [p[0] + p[1]].concat(p.slice(2)).map(x => x + ' ') : [s]; });
     const out = [], missed = [];
     let last = null;
     let pad = null;
-    const flush = () => { if (pad) { const a = parsePad(pad.text, db, now, pad.cont); out.push(a); last = null; pad = null; } };
+    const flush = () => { if (pad) { const a = (pad.mar ? parseMarcel : parsePad)(pad.text, db, now, pad.cont); out.push(a); last = null; pad = null; } };
     for (let si = 0; si < segs.length; si++) {
       const seg = segs[si];
       if (padStart(seg, segs.slice(si).join(' '))) { flush(); pad = { text: seg, cont: false }; continue; }
-      if (pad && !OTHER.test(seg)) { pad.text += ' | ' + seg; continue; }
+      if (marcelStart(seg)) { flush(); pad = { text: seg, cont: false, mar: true }; continue; }
+      if (pad && (!OTHER.test(seg) || (pad.mar && NOTE.test(seg)))) { pad.text += ' | ' + seg; continue; }
       if (!pad && db.pad && PADKEY.test(seg) && !OTHER.test(seg) && !PRICE.test(seg)) { pad = { text: seg, cont: true }; continue; }
+      if (!pad && db.mpad && (PADKEY.test(seg) || MKEY.test(seg) || NOTE.test(seg)) && (!OTHER.test(seg) || NOTE.test(seg)) && !PRICE.test(seg)) { pad = { text: seg, cont: true, mar: true }; continue; }
       flush();
       // "...ותשלח לו" אחרי מילוי דף: הדף נפתח אחרי האישור, ושם כפתור השליחה
-      if (out.length && out[out.length - 1].kind === 'pad' && SEND.test(seg) && !/ [הלבוא]*(?:לוז|מתקין)(?= )/.test(seg)) continue;
+      if (out.length && ['pad', 'marcelPad'].includes(out[out.length - 1].kind) && SEND.test(seg) && !/ [הלבוא]*(?:לוז|מתקין)(?= )/.test(seg)) continue;
       let r = parseOne(seg, db, now, { prefix: Boolean(last && (CARRY[last.kind] || last.kind === 'quoteVisit')) });
       // המשך הרשימה: "הצעת מחיר לכהן, לוי, פרידמן מחר"
       if (last && last.kind === 'quoteVisit') {
@@ -687,6 +713,6 @@
     return { actions: out, missed };
   }
 
-  root.ViVoiceParse = { findNames, nameParts, parse, isPad: (text, db) => { const c = clean(text); return padStart(c, c) || Boolean(db.pad && PADKEY.test(c)); }, toDigits: s => toDigits(clean(s).trim()), ymd };
+  root.ViVoiceParse = { findNames, nameParts, parse, isPad: (text, db) => { const c = clean(text); return padStart(c, c) || marcelStart(c) || Boolean((db.pad || db.mpad) && PADKEY.test(c)) || Boolean(db.mpad && (MKEY.test(c) || NOTE.test(c))); }, toDigits: s => toDigits(clean(s).trim()), ymd };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.ViVoiceParse;
 })(typeof window !== 'undefined' ? window : globalThis);

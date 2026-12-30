@@ -28,7 +28,9 @@
 
   // ---------- המסכים ----------
   const marcelView = params => {
-    const id = params.get('id'), isNew = params.has('new');
+    const id = params.get('id'), isNew = params.has('new'), from = params.get('from');
+    if (from) { draft = null; return planView(from); }
+    plan = null;
     if (!id && !isNew) { draft = null; return listView(); }
     const key = id || 'new:' + (params.get('order') || '');
     if (!draft || (id ? draft.id !== id : draftKey !== key)) {
@@ -71,9 +73,10 @@
           ${inp('customer', 'שם הלקוח', d.customer, 'list="mp-custs"')}<datalist id="mp-custs">${(h.rows.customers || []).map(c => `<option value="${esc(c.name || '')}">`).join('')}</datalist>
           <div class="two">${inp('orderNo', 'מספר הזמנה', d.orderNo, 'inputmode="numeric"')}${inp('date', 'תאריך', d.date, 'type="date"')}</div>
         </section>
+        <div data-mp-fill>${fillHtml()}</div>
         <section class="card set">
           ${inp('fabricType', 'סוג הבד', d.fabricType, 'list="mp-fabs" placeholder="למשל: פשתן"')}<datalist id="mp-fabs">${fabrics().map(x => `<option value="${esc(x)}">`).join('')}</datalist>
-          <div class="two">${inp('w', 'רוחב (ס״מ)', r.w, 'inputmode="decimal"')}${inp('h', 'אורך (ס״מ)', r.h, 'inputmode="decimal"')}</div>
+          <div class="two">${inp('w', 'רוחב', r.w, 'inputmode="decimal"')}${inp('h', 'אורך', r.h, 'inputmode="decimal"')}</div>
           <div class="two">${inp('room', 'חדר', r.room, 'placeholder="סלון"')}${inp('m', 'מכפלת', d.m)}</div>
           <h3>האם לחלק?</h3>${opts('split', ['כן', 'לא'], d.split)}
           <div data-mp-parts style="margin-top:12px" ${d.split === 'כן' ? '' : 'hidden'}>${inp('parts', 'לכמה חלקים', d.parts, 'inputmode="numeric" placeholder="2"')}</div>
@@ -94,10 +97,63 @@
       </div>`;
   }
 
+  // ---------- הכנת כל הדפים מהמידות שבהזמנה, דף לכל חלון ----------
+  let plan = null;
+  const orderOf = id => (h.rows.orders || []).find(o => o.id === id);
+  const winsOf = o => (o && window.ViRails ? ViRails.windows(o.sizes, o.fabric) : []);
+  // בדף חדש וריק: הצעה למלא מההזמנה
+  function fillHtml() {
+    const d = draft, n = d && !d.num && d.orderId && !row(d).w && !row(d).h ? winsOf(orderOf(d.orderId)).length : 0;
+    return n ? `<section class="card set"><p style="margin:0 0 10px">בהזמנה רשומות מידות של ${n === 1 ? 'חלון אחד' : n + ' חלונות'}.</p><a class="btn btn--primary btn--sm" href="#/x/marcel?from=${esc(d.orderId)}">${h.icon('file')}${n === 1 ? 'למלא מההזמנה' : `להכין ${n} דפים מההזמנה`}</a></section>` : '';
+  }
+  function planView(id) {
+    const o = orderOf(id), c = o && (h.rows.customers || []).find(x => x.id === o.customer), back = '#/t/orders/' + esc(id);
+    if (!o) return `${h.top('דפים למרסל', '', '#/x/marcel')}<div class="empty"><b>ההזמנה לא נמצאה</b></div>`;
+    if (!plan || plan.id !== id || plan.sizes !== o.sizes) plan = { id, sizes: o.sizes, wins: winsOf(o).map(w => ({ on: true, ...w })) };
+    const n = plan.wins.filter(w => w.on).length, have = pages().filter(p => p.orderId === id).length;
+    const more = w => [w.fabricType, w.split === 'כן' ? `לחלק${w.parts ? ' ל-' + w.parts : ''}` : w.split === 'לא' ? 'לא לחלק' : '', w.pleat && 'קפל ' + w.pleat, w.roman && 'רומי ' + w.roman, w.notes].filter(Boolean).join(' · ');
+    const f = (i, k, label, v, x) => `<div class="f"><label for="mpl-${k}${i}">${label}</label><input id="mpl-${k}${i}" data-mpl="${k}" data-i="${i}" value="${esc(v)}" autocomplete="off" ${x || ''}></div>`;
+    return `${h.top('דפים למרסל', esc((c && c.name) || ''), back)}
+      <style>.mpl{padding:0 16px 140px}.mpl .card{margin:14px 0 0}.mpl .g{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.85fr) minmax(0,1.35fr);gap:8px}.mpl .g .f{margin:0;min-width:0}.mpl input:not([type=checkbox]){width:100%;min-width:0;box-sizing:border-box;padding-inline:10px}
+        .mpl .on{display:flex;align-items:center;gap:12px;min-height:44px;font-size:18px;font-weight:800;cursor:pointer}.mpl .on input{width:26px;height:26px;flex:none;accent-color:var(--accent)}.mpl .off .g,.mpl .off p{opacity:.4}.mpl p{margin:10px 0 0;font-size:16px}.mpl .warn{color:var(--c-red);font-weight:700}.mpl pre{white-space:pre-wrap;font:inherit;margin:8px 0 0}</style>
+      <div class="mpl">
+        ${have ? `<p class="warn">כבר יש ${have === 1 ? 'דף אחד' : have + ' דפים'} למרסל על ההזמנה הזו. מה שתכין עכשיו ייווסף אליהם.</p>` : ''}
+        ${plan.wins.length ? '<p>בודקים שהמידות נכונות, ומורידים את הסימון ממה שלא צריך.</p>' : `<div class="empty"><b>לא מצאתי מידות של וילונות לתפירה</b>אפשר להוסיף מידות בהזמנה, או למלא דף ביד.</div><a class="btn btn--primary" style="width:100%" href="#/x/marcel?new=1&order=${esc(id)}">${h.icon('plus')}מילוי דף ביד</a>`}
+        ${plan.wins.map((w, i) => `<section class="card set ${w.on ? '' : 'off'}"><label class="on"><input type="checkbox" data-mpl-on="${i}" ${w.on ? 'checked' : ''}>דף ${i + 1}</label>
+          <div class="g">${f(i, 'room', 'חדר', w.room)}${f(i, 'w', 'רוחב', w.w, 'dir="ltr" style="text-align:right"')}${f(i, 'h', 'אורך', w.h, 'dir="ltr" style="text-align:right"')}</div>
+          ${w.check ? `<p class="warn">${esc(w.check)}. כדאי לבדוק</p>` : ''}${more(w) ? `<p class="muted">${esc(more(w))}</p>` : ''}</section>`).join('')}
+        ${plan.wins.length ? `<button type="button" class="btn btn--primary" style="width:100%;margin-top:18px;justify-content:center" data-mpl-go ${n ? '' : 'disabled'}>${h.icon('check')}<span>${goTxt(n)}</span></button>` : ''}
+        ${o.sizes ? `<section class="card set"><h3 style="margin:0">מה שכתוב בהזמנה</h3><pre>${esc(o.sizes)}</pre></section>` : ''}
+      </div>`;
+  }
+  const goTxt = n => (n === 1 ? 'הכנת דף אחד' : `הכנת ${n} דפים`);
+
   // ---------- עדכון הטיוטה ושמירה ----------
   const app = document.getElementById('app');
   const onPad = () => location.hash.startsWith('#/x/marcel?') && draft;
+  // עוברים מסך, ורק אחרי שהוא צויר מציגים הודעה (אחרת ההודעה נמחקת)
+  const goTo = hash => new Promise(ok => { window.scrollTo(0, 0); if (location.hash === hash) { h.render(); return ok(); } window.addEventListener('hashchange', () => setTimeout(ok, 0), { once: true }); location.hash = hash; });
+  const onPlan = () => location.hash.startsWith('#/x/marcel?from=') && plan;
+  app.addEventListener('change', e => {
+    const c = e.target.closest('[data-mpl-on]');
+    if (c && onPlan()) {
+      plan.wins[+c.dataset.mplOn].on = c.checked; c.closest('.card').classList.toggle('off', !c.checked);
+      const n = plan.wins.filter(w => w.on).length, b = app.querySelector('[data-mpl-go]'); b.disabled = !n; b.querySelector('span').textContent = goTxt(n); return;
+    }
+    // נבחר לקוח: מתחברים לבד להזמנה הפתוחה שלו, אם יש אחת
+    if (e.target.matches('[data-mp="customer"]') && onPad() && !draft.num) {
+      const name = draft.customer.trim(), ids = (h.rows.customers || []).filter(x => String(x.name || '').trim() === name).map(x => x.id);
+      const open = name ? (h.rows.orders || []).filter(o => ids.includes(o.customer) && !['שולם', 'לא רלוונטי', 'הותקן, מחכה לתשלום'].includes(o.status)) : [], was = orderOf(draft.orderId);
+      if (was && ids.includes(was.customer)) return;
+      const set = (k, v) => { draft[k] = v; const el = app.querySelector(`[data-mp="${k}"]`); if (el) el.value = v; };
+      const o = open.length === 1 ? open[0] : null; draft.orderId = o ? o.id : '';
+      set('orderNo', o && o.num ? String(o.num) : ''); if (o && o.fabric && o.fabric !== 'אחר' && !draft.fabricType) set('fabricType', o.fabric);
+      draftKey = new URLSearchParams(location.hash.split('?')[1]).get('order') ? 'new:' + new URLSearchParams(location.hash.split('?')[1]).get('order') : 'new:';
+      app.querySelector('[data-mp-fill]').innerHTML = fillHtml();
+    }
+  });
   app.addEventListener('input', e => {
+    const pl = e.target.closest('[data-mpl]'); if (pl && onPlan()) { plan.wins[+pl.dataset.i][pl.dataset.mpl] = pl.value; return; }
     const el = e.target.closest('[data-mp]'); if (!el || !onPad()) return;
     const k = el.dataset.mp;
     if (['w', 'h', 'room'].includes(k)) draft.rows[0][k] = el.value; else draft[k] = el.value;
@@ -108,6 +164,14 @@
       const p = pages().find(x => x.id === rm.dataset.mpRm);
       if (!p || !confirm(`למחוק את דף מס׳ ${p.num} של מרסל? הוא יעבור ל"דפים שנמחקו" ואפשר יהיה לשחזר אותו.`)) return;
       try { await h.remove(TABLE, p.id); h.toast('הדף נמחק. אפשר לשחזר אותו למטה'); h.render(); } catch (_) { h.toast('המחיקה נכשלה'); }
+      return;
+    }
+    const go = e.target.closest('[data-mpl-go]');
+    if (go && onPlan()) {
+      go.disabled = true;
+      const list = plan.wins.filter(w => w.on).map(w => { const d = blank(plan.id); return { ...d, fabricType: w.fabricType || d.fabricType, rows: [{ room: w.room, w: w.w, h: w.h }], split: w.split, parts: w.parts, pleat: w.pleat, roman: w.roman, notes: w.notes }; });
+      try { const undo = await putMany(list); await goTo('#/x/marcel?id=' + list[0].id); h.toast(list.length === 1 ? 'הדף מוכן' : `${list.length} דפים מוכנים. שולחים את כולם בלחיצה אחת למטה`, async () => { try { await undo(); await goTo('#/x/marcel'); h.toast('בוטל'); } catch (_) { h.toast('הביטול לא הושלם. בודקים את הקליטה'); } }); }
+      catch (_) { go.disabled = false; h.toast('השמירה נכשלה. בודקים את הקליטה ומנסים שוב'); }
       return;
     }
     if (!onPad()) return;
@@ -125,13 +189,13 @@
       if (ph && s && ph.value.trim()) await h.save('suppliers', { ...s, phone: ph.value.trim() });
       if (what === 'next' && !draft.customer.trim()) { h.toast('קודם כותבים את שם הלקוח'); return; }
       await save();
-      if (what === 'save') { h.toast('הדף נשמר'); location.hash = '#/x/marcel'; }
+      if (what === 'save') { await goTo('#/x/marcel'); h.toast('הדף נשמר'); }
       if (what === 'pdf') { download(await makeFile(draft)); h.toast('הקובץ ירד'); }
       if (what === 'next') {
         const o = draft;
         draft = { ...blank(''), customer: o.customer, orderNo: o.orderNo, orderId: o.orderId, date: o.date, fabricType: o.fabricType, m: o.m, pleat: o.pleat, roman: o.roman, sign: o.sign };
         draftKey = 'new:' + (o.orderId || '');
-        location.hash = '#/x/marcel?new=1' + (o.orderId ? '&order=' + o.orderId : ''); window.scrollTo(0, 0);
+        await goTo('#/x/marcel?new=1' + (o.orderId ? '&order=' + o.orderId : ''));
         h.toast(`דף ${o.num} נשמר. ממלאים את הווילון הבא`);
       }
       if (what === 'send') await send([draft]);
@@ -145,6 +209,20 @@
     if (cur) { if (cur.cost != null) d.cost = cur.cost; d.readyAt = cur.readyAt || ''; d.received = cur.received || ''; }
     await h.save(TABLE, copy(d));
   }
+  // שומר כמה דפים יחד, ומחזיר פעולת ביטול. אם משהו נכשל באמצע, גם מה שנשמר מתבטל
+  async function putMany(list) {
+    let n = +nextNum(); const undo = [];
+    const back = async () => { for (const u of undo.splice(0).reverse()) await u(); draft = null; };
+    try {
+      for (const d of list) {
+        const cur = pages().find(p => p.id === d.id), old = cur && copy(cur);
+        if (!d.num) d.num = pad4(n++);
+        await put(d);
+        undo.push(async () => { if (old) return h.save(TABLE, old); await h.remove(TABLE, d.id); const tr = (h.rows._trash || []).find(x => x.row && x.row.id === d.id); if (tr) await h.remove('_trash', tr.id); });
+      }
+    } catch (err) { await back().catch(() => {}); throw err; }
+    draft = null; return back;
+  }
   async function save() {
     if (!draft.num) draft.num = nextNum();
     await put(draft); draftKey = draft.id;
@@ -153,7 +231,7 @@
 
   // ---------- הדף עצמו: הדף הריק של הפנקס, ועליו מה שמולא בכחול ----------
   let bg = null;
-  const page = () => bg || (bg = new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => { bg = null; no(new Error('הדף של מרסל לא נטען. בודקים את הקליטה ומנסים שוב')); }; im.src = 'marcel-page.png?v=94'; }));
+  const page = () => bg || (bg = new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => { bg = null; no(new Error('הדף של מרסל לא נטען. בודקים את הקליטה ומנסים שוב')); }; im.src = 'marcel-page.png?v=95'; }));
   page().catch(() => {});
   function wrap(ctx, text, widths) {
     const out = [];
@@ -248,8 +326,9 @@
     const add = (html, el, where) => { const sec = document.createElement('section'); sec.className = 'card set vi-marcel-card'; sec.innerHTML = html; el[where](sec); };
     const m = hash.match(/^#\/t\/orders\/([^/?]+)$/), anchor = root.querySelector('.vi-fadi-card') || root.querySelector('dl.fields');
     if (m && m[1] !== 'new' && anchor) {
-      const mine = pages().filter(p => p.orderId === m[1]);
+      const mine = pages().filter(p => p.orderId === m[1]), n = winsOf(orderOf(m[1])).length;
       add(`<h3>דף עבודה למרסל</h3>${mine.length ? `<div class="list" style="margin:0 0 10px">${mine.map(p => `<a class="item" href="#/x/marcel?id=${esc(p.id)}"><span class="item__main"><b>מס׳ ${esc(p.num)}</b><small>${esc([row(p).room, sizeTxt(p), p.sentAt ? 'נשלח' : 'טיוטה'].filter(Boolean).join(' · '))}</small></span></a>`).join('')}</div>` : ''}
+        ${n && !mine.length ? `<a class="btn btn--primary btn--sm" style="margin-bottom:8px" href="#/x/marcel?from=${esc(m[1])}">${h.icon('file')}${n === 1 ? 'דף מהמידות שבהזמנה' : `${n} דפים מהמידות שבהזמנה`}</a>` : ''}
         <a class="btn btn--ghost btn--sm" href="#/x/marcel?new=1&order=${esc(m[1])}">${h.icon('plus')}דף חדש למרסל על ההזמנה הזו</a>`, anchor, 'after');
     }
     const s = hash.match(/^#\/t\/suppliers\/([^/?]+)$/), me = marcel(), top = root.querySelector('.actions') || root.querySelector('dl.fields');
@@ -257,7 +336,7 @@
       <div class="btn-row" style="margin:0;flex-wrap:wrap"><a class="btn btn--primary btn--sm" href="#/x/marcel?new=1">${h.icon('plus')}דף חדש</a><a class="btn btn--ghost btn--sm" href="#/x/marcel">כל הדפים</a></div>`, top, top.matches('.actions') ? 'before' : 'after');
   }
   new MutationObserver(decorate).observe(app, { childList: true });
-  window.ViMarcel = { renderPage, blank };
+  window.ViMarcel = { renderPage, blank, putMany, pleats: PLEATS, romans: ROMAN, current: () => (onPad() ? copy(draft) : null) };
   LazyApp.view('marcel', marcelView); // בסוף: אם הדף כבר פתוח, הוא מצויר מיד
   decorate();
 })();

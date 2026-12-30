@@ -29,13 +29,13 @@
     for (let line of text(sizes).split('\n')) {
       line = line.trim();
       if (!line) { blind = BLIND.test(fabric || ''); wait = false; continue; }
-      if (BLIND.test(line)) blind = true; else if (CURTAIN.test(line) || /סלון|חדר|מטבח|פינת/.test(line)) blind = false;
+      if (BLIND.test(line)) blind = true; else if (CURTAIN.test(line)) blind = false; else if (/סלון|חדר|מטבח|פינת/.test(line)) blind = BLIND.test(fabric || '');
       if (blind) continue;
       const times = /(?:^|\s)(\d)\s*(?:חלונות|וילונות|מסילות|יחידות)/.exec(line);
       // "לחלק 2.20 ו-1.20" זו חלוקה של הבד. המסילה נשארת אחת
       line = line.replace(/\+?\d[\d-]{7,}/g, ' ').replace(/(?:לחלק|מחולק|חלוקה|מתחלק).*$/, ' ')
         .replace(/-?\s*\d[\d.,]*\s*(?:₪|ש["״]?ח|אחוז|%|שקל)/g, ' ')
-        .replace(/(?:ארנה|ואגס|חדר|חלון|שטייף|סיכה|מכפלת|קומה|דירה)\s*\d{1,2}(?![.,\dxX×*])/g, m => m.replace(/\d+$/, ' '));
+        .replace(/(?:ארנה|ואגס|אמרלד|לרנקה|מוניקה|חדר|חלון|שטייף|סיכה|מכפלת|קומה|דירה)\s*\d{1,2}(?![.,\dxX×*])/g, m => m.replace(/\d+$/, ' '));
       const priced = PRICED.test(line), found = [];
       let mode = '';
       for (const m of line.matchAll(/(רוחב|אורך|גובה)|(על|x|X|×|\*)(?=\s*\d)|(\d+(?:[.,]\d+)*)/g)) {
@@ -63,6 +63,73 @@
       wait = w.length ? !tall : tall ? false : wait;
     }
     return out;
+  }
+
+  // כל החלונות מתוך "מידות החלונות", עם חדר, רוחב, אורך, חלוקה וקפל: בשביל הדפים של מרסל.
+  // מה שלא תופרים (גלילה, זברה, ונציאני, פליסה) לא נכנס. מה שלא ברור נשאר ריק, והמשתמש בודק לפני ההכנה.
+  const NOSEW = /גלילה|זברה|ונציאני|וניציאני|פליסה/;
+  const ROOMS = /(?:^|[^א-ת])[להב]?((?:חצי )?חדר(?![א-ת])(?:\s*(?:של\s+)?(?:\d{1,2}(?![.,\d])|(?!רוחב|אורך|גובה|חלק|קפל|קרפ|פשתן|בד(?![א-ת])|אמרלד|ארנה|ואגס|וילון|לחלק|רומאי)[א-ת]+))?|פינת\s+[א-ת]+|סלון|מטבח|מרפסת|יחידה|משרד|ממ["״]?ד|כניסה|אמבטיה|מקלחת)/;
+  function windows(sizes, fabric) {
+    const F = fabric || '', secs = [];
+    const open = room => { const s = { room, blind: /רומאי/.test(F), skip: NOSEW.test(F), wins: [], split: '', parts: '', pleat: '', roman: '', fabric: '', qty: '', notes: [], tail: {} }; secs.push(s); return s; };
+    let sec = open(''), last = null, pend = [];
+    const heights = hs => { const to = pend.length ? pend : last ? [last] : []; to.forEach(w => { w.hs.push(...hs); }); pend = []; };
+    for (let line of text(sizes).split('\n')) {
+      line = line.trim(); if (!line) { pend = []; continue; }
+      const rm = ROOMS.exec(line), kind = /רומאי/.test(line) ? 'r' : NOSEW.test(line) ? 'n' : CURTAIN.test(line) ? 'c' : '';
+      const room = rm ? rm[1].replace(/\s+/g, ' ').replace(/^(חדר) ?(?=\d)/, '$1 ') : '';
+      if (room || (kind && kind !== 'c') || (kind === 'c' && (sec.blind || sec.skip))) { const old = sec.room; sec = open(room || (kind === 'r' || kind === 'n' ? '' : old)); if (kind) { sec.blind = kind === 'r'; sec.skip = kind === 'n'; } last = null; pend = []; }
+      const set = (k, v) => { sec[k] = v; sec.tail[k] = sec.wins.length > 0; };
+      const q = /(?:^|\s)(\d{1,2})\s*(?:חלונות|וילונות|יחידות)/.exec(line); if (q && +q[1] > 1) sec.qty = q[1];
+      const pl = /(?:קפל\s*|ק\.\s*)(בננה|שטוח|כיווץ)/.exec(line) || /(?:^|\s)(בננה|כיווץ)(?=\s|$)/.exec(line); if (pl) set('pleat', pl[1]);
+      if (/רומאי|רומי/.test(line)) { const s = /(?:^|\s)(רך|קשיח)(?=\s|$|[.,])/.exec(line); if (s) set('roman', s[1]); }
+      const fab = [...line.matchAll(/(?:ואגס|ארנה|אמרלד|לרנקה|מוניקה)\s*\d{0,2}(?![.,\d])|(?:^|[^א-ת])(?:קרפ|פשתן)(?![א-ת])/g)].map(m => m[0].replace(/^[^א-ת]+/, '').replace(/([א-ת])\s*(\d)/, '$1 $2').trim());
+      if (fab.length && !/\?/.test(line)) { const g = /(?:ב?גוון)\s+([א-ת]+(?:\s+(?:כהה|בהיר|טבעי))?)/.exec(line); set('fabric', fab.join(', ') + (g ? ' גוון ' + g[1] : '')); }
+      const dv = /(?:^|\s)(לא\s+)?(?:לחלק|מחולק|חלוקה|מתחלק)(?![א-ת])(.*)$/.exec(line), one = /חלק\s*(?:אחד|1)(?!\d)/.test(line);
+      let note = '', own = {}; const cut = (k, v) => { own[k] = v; };
+      if (dv && dv[1]) cut('split', 'לא');
+      else if (dv) {
+        const rest = dv[2].replace(/(?:אורך|גובה|קפל).*$/, '').trim(), n = /^ל?\s*-?\s*([2-9])(?![.,\d])/.exec(rest), two = /^ל?שני(?:י)?ם/.test(rest), sz = rest.match(/\d+[.,]\d+/g) || [];
+        cut('split', 'כן'); if (n || two || sz.length > 1) cut('parts', n ? n[1] : two ? '2' : String(sz.length));
+        if (sz.length) note = 'לחלק ' + rest.replace(/\s+/g, ' ');
+      } else if (one) cut('split', 'לא');
+      if (sec.skip) continue;
+      const clean = line.replace(/\+?\d[\d-]{7,}/g, ' ').replace(/(?:לחלק|מחולק|חלוקה|מתחלק)(?![א-ת])(?:(?!אורך|גובה).)*/, ' ')
+        .replace(/-?\s*\d[\d.,]*\s*(?:₪|ש["״]?ח|אחוז|%|שקל)/g, ' ')
+        .replace(/(?:ארנה|ואגס|אמרלד|לרנקה|מוניקה|חדר|חלון|חלק|שטייף|סיכה|מכפלת|קומה|דירה|גלילה)\s*\d{1,2}(?![.,\dxX×*])/g, m => m.replace(/\d+$/, ' '));
+      const priced = PRICED.test(clean), nums = [];
+      let mode = '';
+      for (const m of clean.matchAll(/(רוחב|אורך|גובה)|(על|x|X|×|\*)(?=\s*\d)|(\d+(?:[.,]\d+)*)/g)) {
+        if (m[1]) { mode = m[1] === 'רוחב' ? 'w' : 'h'; continue; }
+        if (m[2]) { mode = 'h'; continue; }
+        const v = meters(m[3], mode === 'w'); if (!v || (!mode && priced && !/[.,]/.test(m[3]))) continue;
+        nums.push({ v, mode });
+      }
+      const add = ws => { last = { ws, hs: [], note }; note = ''; sec.wins.push(last); pend.push(last); };
+      const bare = nums.filter(x => !x.mode).map(x => x.v), wm = nums.filter(x => x.mode === 'w').map(x => x.v), hm = nums.filter(x => x.mode === 'h').map(x => x.v);
+      if (wm.length && pend.every(w => w.hs.length === 0) && pend.length) pend = []; // רוחב חדש: הקודם נשאר בלי אורך
+      if (wm.length) { if (wm.every(v => close(v, wm[0]))) add(wm); else wm.forEach(v => add([v])); }
+      if (bare.length) {
+        const twice = bare.length > 1 && bare.every(v => close(v, bare[0]));
+        if (!/[א-ת]/.test(clean) && pend.length && !wm.length && (twice || (bare.length === 1 && bare[0] >= 2.3 && bare[0] <= 3.1))) { heights(bare); continue; }
+        if (bare.length === 1 || twice) add(bare);
+        else if (bare.length === 2 || (bare.slice(1).every(v => close(v, bare[1])) && bare[1] >= 2.2)) { add([bare[0]]); heights(bare.slice(1)); }
+        else bare.forEach(v => add([v]));
+      }
+      if (hm.length) heights(hm);
+      // חלוקה שנכתבה בשורה של הרוחב שייכת רק לחלון הזה, ובשורה נפרדת לכל החדר
+      if (own.split) { if (wm.length || bare.length) last.own = own; else ['split', 'parts'].forEach(k => { if (own[k]) set(k, own[k]); }); }
+      if (note && last) last.note = last.note || note; else if (note) sec.notes.push(note);
+    }
+    // מה שנכתב פעם אחת, בסוף הכל, שייך לכל החלונות
+    const all = {}, end = secs[secs.length - 1];
+    ['split', 'parts', 'pleat', 'fabric'].forEach(k => { if (end && end[k] && end.tail[k] && !end.blind && !secs.some(s => s !== end && s[k])) all[k] = end[k]; });
+    return secs.filter(s => !s.skip).flatMap(s => s.wins.map(w => {
+      const g = k => (w.own && /split|parts/.test(k) ? w.own[k] || '' : s[k] || all[k] || ''), base = F && F !== 'אחר' ? F : '', fb = g('fabric');
+      return { room: s.room, w: w.ws.map(show).join(' / '), h: w.hs.map(show).join(' / '), split: g('split'), parts: g('split') === 'כן' ? g('parts') : '', pleat: s.blind ? '' : g('pleat'), roman: s.roman, blind: s.blind,
+        fabricType: fb ? (base && !fb.includes(base) && !/קרפ|פשתן/.test(fb) ? base + ', ' : '') + fb : base === 'רומאי' ? '' : base,
+        notes: [s.blind && !s.roman ? 'וילון רומאי' : '', s.qty ? `כמות: ${s.qty} חלונות באותה מידה` : '', w.note, ...s.notes].filter(Boolean).join('. '), check: !w.hs.length ? 'חסר אורך' : w.hs.some(v => !close(v, w.hs[0])) ? 'רשומים כמה אורכים שונים' : '' };
+    }));
   }
 
   // הרוחבים מהדפים לפאדי. דף שנשלח פעמיים נספר פעם אחת
@@ -128,6 +195,6 @@
     return lens.filter(l => { const i = left.findIndex(x => Math.abs(x - l) < 0.006); if (i < 0) return true; left.splice(i, 1); return false; });
   }
 
-  root.ViRails = { widths, padWidths, lookup, missing, wordsOf };
+  root.ViRails = { widths, windows, padWidths, lookup, missing, wordsOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = root.ViRails;
 })(typeof window !== 'undefined' ? window : globalThis);
