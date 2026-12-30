@@ -72,8 +72,9 @@
   </header>
   <main id="list"><p class="empty">טוען...</p></main>
   <script src="config.js"></script>
-  <script src="install-red.js?v=81"></script>
-  <script src="route.js?v=81"></script>
+  <script src="install-red.js?v=82"></script>
+  <script src="route.js?v=82"></script>
+  <script src="nav.js?v=82"></script>
   <script>
   (function () {
     'use strict';
@@ -174,8 +175,8 @@
           '<b>' + redName(j) + '</b>' + (j.time ? ' <span class="time">· ' + esc(j.time) + '</span>' : '') +
           (where(j) ? '<div class="muted">' + esc(where(j)) + '</div>' : '') +
           (j.task ? '<div class="task">' + redTask(j) + '</div>' : '') + '</div></div>' +
-          '<div class="acts">' + (pl ? '<a target="_blank" rel="noopener" href="https://waze.com/ul?q=' + encodeURIComponent(pl) + '&navigate=yes">' + ico.map + 'ניווט</a>' : '') +
-          [j.phone, j.phone2].filter(Boolean).map(function (p) { return '<a href="tel:' + esc(String(p).replace(/[^\d+]/g, '')) + '">' + ico.phone + esc(p) + '</a>'; }).join('') + '</div>' +
+          '<div class="acts">' + (pl ? '<a ' + ViNav.attrs(pl) + '>' + ico.map + 'ניווט</a>' : '') +
+          [j.phone, j.phone2].filter(Boolean).map(function (p) { return '<a href="tel:' + esc(String(p).replace(/[^\d+]/g, '')) + '">' + ico.phone + esc(p) + '</a>'; }).join('') + '</div>' + (pl ? ViNav.line(pl) : '') +
           pair(j, 'done', j.done ? 'yes' : j.notDone === 'yes' ? 'no' : '', 'סיימתי', 'לא סיימתי') + cash(j) + pair(j, 'paid', j.gotPaid || '', 'שולם', 'לא שולם') + amount(j) + '</section>';
       }).join('');
       if (one) html = html.replace(/<h2>[^<]*<\/h2>/, '') + '<button class="all-btn" id="all">כל המשימות של היום</button>';

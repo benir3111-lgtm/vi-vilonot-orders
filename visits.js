@@ -118,8 +118,6 @@
     const o = orderOf(v), c = o ? custOf(o) : {};
     return { address: v.address || [c.address, c.area].filter(Boolean).join(', '), phone: v.phone || c.phone || '' };
   }
-  // לניווט: רחוב, מספר ועיר, בלי קומה ודירה
-  const navOf = a => { try { const p = window.ViRoute && ViRoute.parse({ address: a, name: '', city: '' }); return p && p.street ? [[p.street, p.num].filter(Boolean).join(' '), p.city].filter(Boolean).join(', ') : a; } catch (_) { return a; } };
 
   // ---------- הדבקה מוואטסאפ ----------
   let paste = null; // { text, list: [{name,address,phone,note,time,date}] | null }
@@ -270,7 +268,7 @@
       <div class="vs-head"><span>${i + 1}</span><b>${esc(v.name)}${v.time ? `<small>בשעה <span class="ltr">${esc(v.time)}</span></small>` : ''}${v.movedFrom && parse(v.movedFrom) ? `<small>הועבר מ-${parse(v.movedFrom).getDate()}.${parse(v.movedFrom).getMonth() + 1}</small>` : ''}</b>
         ${v.fromOrder ? '' : `<button type="button" class="vs-rm" data-vs-rm="${esc(v.id)}" aria-label="הסרת ${esc(v.name)} מהלו״ז">${h.icon('trash')}</button>`}</div>
       ${p.address ? `<span class="vs-info">${esc(p.address)}</span>` : ''}${v.note ? `<span class="vs-note1">${esc(v.note)}</span>` : ''}
-      ${p.address || p.phone ? `<div class="vs-acts">${p.address ? `<a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent(navOf(p.address))}&navigate=yes">${h.icon('map')}ניווט</a>` : ''}${p.phone ? `<a class="btn btn--ghost btn--sm" href="tel:${esc(String(p.phone).replace(/[^\d+]/g, ''))}">${h.icon('phone')}חיוג</a>` : ''}</div>` : ''}
+      ${p.address || p.phone ? `<div class="vs-acts">${p.address ? `<a class="btn btn--ghost btn--sm" ${ViNav.attrs(p.address)}>${h.icon('map')}ניווט</a>` : ''}${p.phone ? `<a class="btn btn--ghost btn--sm" href="tel:${esc(String(p.phone).replace(/[^\d+]/g, ''))}">${h.icon('phone')}חיוג</a>` : ''}</div>${p.address ? ViNav.line(p.address) : ''}` : ''}
       ${o ? `<a class="btn btn--ghost vs-open" href="#/t/orders/${esc(o.id)}">${h.icon('file')}להזמנה${o.price ? ' · ' + esc(h.money(o.price)) : ''}</a>`
         : `<a class="btn btn--primary vs-open" href="${newHref(v)}">${h.icon('plus')}הגעתי, פתיחת הזמנה</a>`}
       ${markHtml(v)}

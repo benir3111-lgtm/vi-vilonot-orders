@@ -166,8 +166,11 @@
     if (p.street) {
       try {
         for (const x of await nominatim(p.text)) {
-          if (!has(x.display_name, p.city) || !has(x.display_name, word(p.street))) continue;
-          const hit = { a: +x.lat, b: +x.lon };
+          // בלי "נפת רחובות" ובלי שם הרחוב עצמו: העיר צריכה להיות העיר, לא האזור
+          const ad = x.address || {}, road = ad.road || x.name || '';
+          const area = x.display_name.split(',').map(tidy).filter(s => s !== tidy(road) && !/^(?:נפת|מחוז|מועצה)/.test(s)).join(' ');
+          if (!has(area, p.city) || !has(x.display_name, word(p.street))) continue;
+          const hit = { a: +x.lat, b: +x.lon, r: road };
           if (p.num && x.address && norm(x.address.house_number) === norm(p.num)) return { ...hit, l: 'house' };
           street = street || { ...hit, l: 'street' };
         }
@@ -177,7 +180,7 @@
         for (const f of r.features || []) {
           const v = f.properties || {}, c = f.geometry.coordinates;
           if (!has([v.city, v.locality, v.district, v.name, v.county].join(' '), p.city) || !has([v.street, v.name].join(' '), word(p.street))) continue;
-          const hit = { a: c[1], b: c[0] };
+          const hit = { a: c[1], b: c[0], r: v.street || v.name || '' };
           if (p.num && norm(v.housenumber) === norm(p.num)) return { ...hit, l: 'house' };
           street = street || { ...hit, l: 'street' };
         }
@@ -191,6 +194,8 @@
     const x = (await nominatim(p.city)).find(y => has(y.display_name, p.city));
     return x ? { a: +x.lat, b: +x.lon, l: 'city' } : null;
   }
+
+  V.spot = spot;
 
   const h = root.LazyApp && root.LazyApp.helpers;
   if (!h) return; // דף המתקין משתמש רק בחלק שלמעלה

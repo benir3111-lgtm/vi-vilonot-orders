@@ -456,13 +456,13 @@
       </div>
       ${payHtml(j)}
       <div class="job__acts">
-        ${pl ? `<a class="btn btn--ghost btn--sm" target="_blank" rel="noopener" href="https://waze.com/ul?q=${encodeURIComponent(pl)}&navigate=yes">${h.icon('map')}ניווט</a>` : ''}
+        ${pl ? `<a class="btn btn--ghost btn--sm" ${ViNav.attrs(pl)}>${h.icon('map')}ניווט</a>` : ''}
         ${j.phone ? `<a class="btn btn--ghost btn--sm" href="${esc(telHref(j.phone))}">${h.icon('phone')}חיוג</a>` : ''}
         ${j.kind === 'order'
           ? `<a class="btn btn--ghost btn--sm" href="#/t/orders/${esc(j.orderId)}">${h.icon('file')}ההזמנה</a>`
           : `<button type="button" class="btn btn--ghost btn--sm" data-lz-edit="${esc(j.id)}">${h.icon('edit')}עריכה</button>
 `}
-      </div>
+      </div>${pl ? ViNav.line(pl) : ''}
     </section>`;
   }
 
