@@ -6,7 +6,7 @@
   if (!h) return;
   const TABLE = 'app_texts';
   const DEFAULT_TERMS = 'זמן הספקה: עד 21 יום מאישור ההזמנה';
-  const BIZ = { name: 'וי וילונות', slogan: 'מלבישים לך בית', phone: '053-3778895', email: 'Vilonot7@gmail.com' };
+  const BIZ = { name: 'וי וילונות', slogan: 'מלבישים לך בית', phone: '054-5660785', email: 'Vilonot7@gmail.com' };
   const C = { ink: '#1A1A1F', gold: '#C9A04E', muted: '#6B6B73', soft: '#F6F3EC', line: '#E7E2D8' };
 
   const textRow = () => (h.rows[TABLE] || [])[0];
