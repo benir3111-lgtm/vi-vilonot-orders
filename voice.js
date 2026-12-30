@@ -240,7 +240,7 @@
   // ---------- המסך ----------
   const css = document.createElement('style');
   css.textContent = `
-  .vx-btn{display:none;position:fixed;z-index:32;right:16px;bottom:calc(92px + env(safe-area-inset-bottom));width:60px;height:60px;border:0;border-radius:50%;background:#1A1A1F;color:#fff;place-items:center;cursor:pointer;box-shadow:0 10px 26px rgb(0 0 0 / .32)}
+  .vx-btn{display:none;position:fixed;z-index:32;right:16px;bottom:calc(106px + env(safe-area-inset-bottom));width:60px;height:60px;border:0;border-radius:50%;background:#1A1A1F;color:#fff;place-items:center;cursor:pointer;box-shadow:0 10px 26px rgb(0 0 0 / .32)}
   .vx-btn .i{width:28px;height:28px}
   body:has(#app .nav) .vx-btn{display:grid}
   body:has(.wa-compose-wrap) .vx-btn,body.vx-on .vx-btn{display:none}
