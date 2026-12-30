@@ -78,10 +78,34 @@
   const picOf = x => same(x.photo) || drawn(x);
   function picHtml(x) {
     const u = picOf(x);
-    return `<label class="part__pic${u ? '' : ' is-empty'}">${u ? `<img src="${esc(u)}" alt="${esc(nameOf(x))}">` : h.icon('camera')}<input type="file" accept="image/*" data-part-photo aria-label="צילום של ${esc(nameOf(x))}"></label>
+    return `${u ? `<button type="button" class="part__pic" data-part-view aria-label="פתיחת התמונה של ${esc(nameOf(x))}"><img src="${esc(u)}" alt=""></button>`
+      : `<label class="part__pic is-empty">${h.icon('camera')}<input type="file" accept="image/*" data-part-photo aria-label="צילום של ${esc(nameOf(x))}"></label>`}
       <div class="part__picb"><label class="chip-btn">${h.icon('camera')}${x.photo ? 'להחליף צילום' : 'צילום שלי'}<input type="file" accept="image/*" data-part-photo></label>
       ${u ? `<button type="button" class="chip-btn" data-part-share>${h.icon('chat')}לשלוח לספק</button>` : ''}
       ${x.photo ? '<button type="button" class="chip-btn" data-part-nophoto>להסיר</button>' : u ? '<small>איור להמחשה</small>' : ''}</div>`;
+  }
+  // התמונה בגדול. כפתור "חזור" של הטלפון סוגר אותה ולא יוצא מהמסך
+  function view(x) {
+    const u = picOf(x); if (!u || document.querySelector('.pv')) return;
+    const el = document.createElement('div'), from = document.activeElement;
+    el.className = 'pv'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', nameOf(x));
+    el.innerHTML = `<style>.pv{position:fixed;inset:0;z-index:500;background:rgb(10 10 12/.94);display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px;padding:calc(14px + env(safe-area-inset-top)) 14px calc(16px + env(safe-area-inset-bottom))}
+      .pv header{display:flex;justify-content:space-between;align-items:center;gap:12px;color:#fff;font-size:20px;font-weight:800}.pv header button{flex:none;min-height:46px;padding:0 18px;border:1.5px solid #fff;border-radius:99px;background:none;color:#fff;font:inherit;font-size:17px;cursor:pointer}
+      .pv>div{min-height:0;display:grid;place-items:center}.pv img{max-width:100%;max-height:100%;min-height:0;object-fit:contain;border-radius:12px;background:#fff}.pv .btn{width:100%;max-width:460px;margin:0 auto}</style>
+      <header><span>${esc(nameOf(x))}</span><button type="button" data-pv-x>סגירה</button></header><div><img src="${esc(u)}" alt="${esc(nameOf(x))}"></div>
+      <button type="button" class="btn btn--primary" data-pv-send>${h.icon('chat')}לשלוח לספק</button>`;
+    const key = e => { if (e.key === 'Escape') history.back(); };
+    const gone = () => { window.removeEventListener('popstate', gone); document.removeEventListener('keydown', key); el.remove(); if (from && from.isConnected) from.focus({ preventScroll: true }); };
+    el.addEventListener('click', e => {
+      if (e.target.closest('[data-pv-send]')) { const now = find(x.id); if (now) sendOne(now); }
+      else if (e.target.closest('[data-pv-x]') || !e.target.closest('img,header')) history.back();
+    });
+    history.pushState({ pv: 1 }, ''); window.addEventListener('popstate', gone); document.addEventListener('keydown', key);
+    document.body.append(el); el.querySelector('[data-pv-x]').focus();
+  }
+  function sendOne(x) {
+    const s = same(x.firm) && supplierOf(x.firm);
+    return sendPic([x], num(x.qty) ? message({ items: [x] }) : `שלום, כאן וי וילונות.\nמדובר באביזר הזה: ${nameOf(x)}`, (s && s.phone) || '');
   }
   function loadImg(u) {
     return new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = u; });
@@ -172,15 +196,16 @@
     const ps = list();
     const firms = [...new Set(ps.map(x => same(x.firm)).concat(rows('suppliers').map(x => same(x.name))).filter(Boolean))];
     return `${h.top('אביזרים', 'אביזרים למסילות')}<style>
-        .parts{padding:14px 12px;margin:12px 0 0}.rail__rm{width:24px;height:40px;border:0;background:none;color:var(--muted);font-size:22px;cursor:pointer}
-        .part{border:1.5px solid var(--line);border-radius:14px;padding:10px;margin:0 0 10px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 24px;gap:8px 6px;align-items:end}
+        .parts{padding:14px 12px;margin:12px 0 0}
+        .part{border:1.5px solid var(--line);border-radius:14px;padding:10px;margin:0 0 10px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:end}
         .part label,.part__q{min-width:0}.part label>span,.part__q>span,.po__ph span{display:block;font-size:14px;font-weight:700;color:var(--muted);margin:0 0 3px}
         .part input,.po input{width:100%;min-width:0;min-height:46px;padding:6px 10px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;font-size:16px}
         .part input:focus,.po input:focus{border-color:var(--accent);outline:none}
-        .part__q{grid-column:span 2}.part__qty{display:grid;grid-template-columns:40px minmax(0,1fr) 40px;gap:4px}.part__qty input{text-align:center;padding:6px 2px}
+        .part__qty{display:grid;grid-template-columns:40px minmax(0,1fr) 40px;gap:4px}.part__qty input{text-align:center;padding:6px 2px}
         .part__qty button{border:1.5px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;font-size:22px;color:var(--text);cursor:pointer}
         .part__info{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:15px}.part__info:empty{display:none}.part__info .bad{color:var(--c-red,#dc2626)}.part__info .chip-btn{min-height:42px;font-size:15px}
-        .part__top{grid-column:1/-1;display:flex;gap:12px;align-items:center}.part__top>div{display:contents}
+.part__del{grid-column:1/-1;justify-self:end;min-height:44px;padding:0 14px;display:inline-flex;align-items:center;gap:6px;border:1.5px solid currentColor;border-radius:99px;background:none;color:var(--c-red,#dc2626);font:inherit;font-size:15px;font-weight:700;cursor:pointer}.part__del svg{width:18px;height:18px}
+        .part .part__pic{padding:0}.part__top{grid-column:1/-1;display:flex;gap:12px;align-items:center}.part__top>div{display:contents}
         .part .part__pic{flex:none;width:84px;height:84px;border:1.5px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;display:grid;place-items:center;cursor:pointer;color:var(--muted)}
         .part__pic.is-empty{border-style:dashed}.part__pic img{width:100%;height:100%;object-fit:cover;display:block}.part__pic svg{width:28px;height:28px}
         .part__top>div>.part__picb{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.part__picb .chip-btn{min-height:42px;font-size:15px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
@@ -195,7 +220,6 @@
         <div class="part__top"><div data-part-pic>${picHtml(x)}</div></div>
         <label><span>אביזר</span><input data-p="what" value="${esc(x.what || '')}" placeholder="גלגלים"></label>
         <label><span>מאיזו חברה</span><input data-p="firm" list="part-firms" value="${esc(x.firm || '')}" placeholder="שם החברה"></label>
-        <button type="button" class="rail__rm" data-part-rm aria-label="מחיקת האביזר">×</button>
         <label><span>מחיר ליחידה (₪)</span><input data-p="price" inputmode="decimal" dir="ltr" value="${esc(x.price || '')}" placeholder="0"></label>
         <div class="part__q"><span>כמה להזמין</span><div class="part__qty"><button type="button" data-part-step="1" aria-label="עוד אחד">+</button><input data-p="qty" inputmode="decimal" dir="ltr" value="${esc(x.qty || '')}" placeholder="0" aria-label="כמה להזמין"><button type="button" data-part-step="-1" aria-label="אחד פחות">−</button></div></div>
         <div class="part__info" data-part-info>${infoHtml(x)}</div>
@@ -206,6 +230,7 @@
           <label><span>כמה יש עכשיו</span><input data-p="stock" inputmode="decimal" dir="ltr" value="${tracked(x) ? Math.max(0, stockOf(x)) : ''}" placeholder="ספירה"></label>
           <label><span>להתריע מתחת ל-</span><input data-p="min" inputmode="decimal" dir="ltr" value="${esc(x.min || '')}" placeholder="0"></label>
         </div></details>
+        <button type="button" class="part__del" data-part-rm>${h.icon('trash')}מחיקת האביזר</button>
       </div>`).join('') + `<datalist id="part-firms">${firms.map(n => `<option value="${esc(n)}">`).join('')}</datalist>` : '<p class="muted" style="margin:0 0 10px">כותבים פעם אחת כל אביזר, מאיזו חברה ובכמה, וזה נשאר כאן קבוע. כשצריך להזמין, כותבים רק כמה.</p>'}
       <button type="button" class="btn btn--ghost btn--sm" data-part-add>${h.icon('plus')}עוד אביזר</button>
       <div data-part-orders>${ordersHtml()}</div>
@@ -256,10 +281,10 @@
       const n = Math.max(0, num(x.qty) + +step.dataset.partStep), v = n ? String(n) : '';
       step.parentElement.querySelector('input').value = v; edit(x, { qty: v }); drawOrders(); save(x.id); return;
     }
+    if (t.closest('[data-part-view]')) { const x = partOf(t); if (x) view(x); return; }
     const share = t.closest('[data-part-share]');
     if (share) {
-      const x = partOf(share), s = x && supplierOf(x.firm); if (!x) return;
-      sendPic([x], num(x.qty) ? message({ items: [x] }) : `שלום, כאן וי וילונות.\nמדובר באביזר הזה: ${nameOf(x)}`, (s && same(x.firm) && s.phone) || ''); return;
+      const x = partOf(share); if (x) sendOne(x); return;
     }
     if (t.closest('[data-part-nophoto]')) {
       const x = partOf(t), old = x && x.photo; if (!x) return;
@@ -282,8 +307,13 @@
     if (rm) {
       const x = partOf(rm);
       if (!x || ((x.what || x.firm) && !confirm(`למחוק את ${x.what || x.firm} מהאביזרים?`))) return;
-      try { await h.remove(T, x.id); } catch (_) { h.toast('המחיקה נכשלה'); return; }
-      redraw(); return;
+      rm.disabled = true;
+      await queue[x.id]; // שמירה שעוד בדרך לא תחזיר את השורה
+      const old = { ...(find(x.id) || x) };
+      try { await h.remove(T, x.id); } catch (_) { h.toast('המחיקה נכשלה. בדוק את הקליטה ונסה שוב'); rm.disabled = false; return; }
+      redraw();
+      h.toast(same(old.what) ? `${nameOf(old)} נמחק` : 'השורה נמחקה', async () => { try { await h.save(T, old); redraw(); } catch (_) { h.toast('ההחזרה נכשלה'); } });
+      return;
     }
     const po = t.closest('[data-po]'), g = po && groups().find(x => x.firm === po.dataset.po);
     if (!g) return;
