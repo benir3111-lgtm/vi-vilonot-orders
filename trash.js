@@ -22,7 +22,7 @@
   }
 
   const EXTRA = { fadi_pad: 'דף לפאדי', install_jobs: 'משימה בלו״ז' };
-  const kindOf = e => (h.table(e.table) || {}).item || EXTRA[e.table] || 'פריט';
+  const kindOf = e => (e.table === 'fadi_pad' && e.row && e.row.maker ? 'דף למרסל' : '') || (h.table(e.table) || {}).item || EXTRA[e.table] || 'פריט';
   function card(e) {
     if (!e.row) return '';
     const t = h.table(e.table);

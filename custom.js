@@ -35,6 +35,9 @@
 
   // כל דף שנשלח לפאדי הוא חוב למתפרה, לפי המחיר שנרשם עליו במסך הכסף
   const isFadi = s => /פאדי/.test((s && s.name) || '');
+  // בטבלת הדפים יש שתי מתפרות נפרדות: פאדי, ומרסל (maker: 'marcel'). כל דף נספר רק אצל המתפרה שלו
+  const isMarcel = s => /מרסל/.test((s && s.name) || '');
+  const makerPages = s => (s && (rows('suppliers').find(isFadi) || {}).id === s.id ? fadiPages().filter(p => !p.maker) : s && (rows('suppliers').find(isMarcel) || {}).id === s.id ? fadiPages().filter(p => p.maker === 'marcel') : []);
   const fadiPages = () => rows('fadi_pad').slice().sort((a, b) => num(b.num) - num(a.num));
   const costOf = o => sum(rows('purchases').filter(p => p.order === o.id), 'amount') + sum(fadiPages().filter(p => p.orderId === o.id), 'cost');
   const leftOf = o => Math.max(0, num(o.price) - num(o.paid));
@@ -50,10 +53,9 @@
   const GOT = ['מוכן להתקנה', 'הותקן, מחכה לתשלום', 'שולם', 'לא רלוונטי'];
   const gotAlone = (orderId, readyAt, isPage) => { const o = orderId && rows('orders').find(x => x.id === orderId); return Boolean(readyAt) || (o ? GOT.includes(o.status) : !isPage); };
   function supplierItems(s) {
-    const mine = (rows('suppliers').find(isFadi) || {}).id === s.id;
     const nameOf = id => { const o = rows('orders').find(x => x.id === id), c = o && custOf(o); return c ? c.name : ''; };
     return rows('purchases').filter(p => p.supplier === s.id).map(p => ({ table: 'purchases', id: p.id, amount: num(p.amount), name: nameOf(p.order) || p.what || 'קנייה', sub: p.what || '', auto: gotAlone(p.order, ''), hand: p.received === 'yes' }))
-      .concat(mine ? fadiPages().map(p => ({ table: 'fadi_pad', id: p.id, amount: num(p.cost), name: nameOf(p.orderId) || p.customer || 'בלי שם', sub: `דף ${p.num || ''}`, auto: gotAlone(p.orderId, p.readyAt, true), hand: p.received === 'yes' })) : []);
+      .concat(makerPages(s).map(p => ({ table: 'fadi_pad', id: p.id, amount: num(p.cost), name: nameOf(p.orderId) || p.customer || 'בלי שם', sub: `דף ${p.num || ''}`, auto: gotAlone(p.orderId, p.readyAt, true), hand: p.received === 'yes' })));
   }
   // owe: כל החוב. now: על מה שכבר התקבל. next: על הזמנות חדשות שעוד לא התקבלו. תשלום מכסה קודם את מה שהתקבל
   function supplierDebt(s) {
@@ -75,12 +77,12 @@
   const late = () => rows('orders').filter(o => !isRacheli(o) && ['בתפירה', 'מוכן להתקנה'].includes(o.status) && daysAgo(when(o, 'orderDate')) > LATE_DAYS);
 
   // ---------- מחירים מהמתפרה ----------
-  function fadiCosts() {
-    const list = fadiPages();
+  function fadiCosts() { return pageCosts('פאדי', fadiPages().filter(p => !p.maker)) + pageCosts('מרסל', fadiPages().filter(p => p.maker === 'marcel')); }
+  function pageCosts(who, list) {
     if (!list.length) return '';
     const missing = list.filter(p => !num(p.cost)).length;
     return `<style>.vi-cost{display:flex;align-items:center;gap:12px;cursor:default}.vi-cost .money-in{flex:none;width:124px;position:relative}.vi-cost .money-in input{width:100%;box-sizing:border-box;height:48px;padding:0 12px 0 34px;font:600 17px Heebo,sans-serif;color:var(--text);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;text-align:right}.vi-cost .money-in b{position:absolute;left:13px;top:12px;color:var(--muted)}</style>
-      <section class="section" id="vi-fadi-costs"><div class="section__head"><h2>כמה עולה כל דף במתפרה</h2></div>
+      <section class="section" data-vi-costs><div class="section__head"><h2>כמה עולה כל דף אצל ${who}</h2></div>
         <p class="muted" style="padding:0 20px;margin:0 0 10px">${missing ? `חסר מחיר ב-${missing} דפים. רושמים את הסכום ליד כל דף, והחוב מתעדכן לבד.` : 'לכל הדפים יש מחיר.'}</p>
         <div class="list">${list.map(p => { const d = new Date(p.date); return `<label class="item vi-cost">
           <span class="item__main"><b>${h.esc(p.customer || 'בלי שם לקוח')}</b><small>דף ${h.esc(p.num || '')}${p.date && !isNaN(d) ? ' · ' + d.toLocaleDateString('he-IL') : ''}${p.sentAt ? '' : ' · טיוטה'}</small></span>

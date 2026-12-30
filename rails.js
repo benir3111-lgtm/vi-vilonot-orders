@@ -71,7 +71,8 @@
     for (const p of pads) {
       const ws = (p.rows || []).map(r => (text(r.w).match(/\d+(?:[.,]\d+)*/g) || []).map(t => meters(t, true)).filter(Boolean))
         .flatMap(a => (a.length > 1 && a.every(v => close(v, a[0])) ? [Math.min(...a)] : a)).map(show);
-      const key = JSON.stringify((p.rows || []).map(r => [r.h, r.w]));
+      // אצל מרסל כל דף הוא וילון אחד, אז שני דפים באותה מידה הם שני חלונות
+      const key = (p.maker ? p.num : '') + JSON.stringify((p.rows || []).map(r => [r.h, r.w]));
       if (ws.length && !seen.has(key)) { seen.add(key); out.push(...ws); }
     }
     return out;
@@ -88,7 +89,7 @@
   function lookup(who, day, db) {
     const words = wordsOf(who), P = parser(), res = { exact: null, options: [], none: '' };
     if (!words.length || !P || !P.findNames) return res;
-    const pads = db.pads || [], hits = P.findNames(db.customers || [], words).map(f => ({ ...f, words: f.used.length }));
+    const pads = (db.pads || []).filter(p => !p.roman), hits = P.findNames(db.customers || [], words).map(f => ({ ...f, words: f.used.length }));
     const cand = [];
     const push = (f, o, name, parts) => {
       const exact = f.sure && f.score >= 0.9 && !(f.used.length < words.length && f.used.length < parts);

@@ -366,7 +366,7 @@
     const a = railAsk[r.id];
     if (a && a.options && !r.len) return `<div class="rail__note">${a.options.length > 1 ? 'למי הכוונה?' : 'זה הלקוח?'}<br>${a.options.map((o, i) => `<button type="button" class="chip-btn" data-rail-pick="${i}" data-id="${esc(r.id)}">${esc(o.name)} · ${esc(o.lens.join(' , '))}</button>`).join('')}</div>`;
     if (a && a.note && !r.len) return `<div class="rail__note">${esc(a.note)}</div>`;
-    if (r.auto === 'p' && !r.done) return `<div class="rail__note">לפי ${r.pad ? `דף ${esc(r.pad)} ל` : 'הדף ל'}פאדי, כי בהזמנה אין מידות. כדאי לוודא</div>`;
+    if (r.auto === 'p' && !r.done) return `<div class="rail__note">לפי ${r.pad ? `דף ${esc(r.pad)} ל${+r.pad < 2000 ? 'מרסל' : 'פאדי'}` : 'הדף למתפרה'}, כי בהזמנה אין מידות. כדאי לוודא</div>`;
     return '';
   }
 

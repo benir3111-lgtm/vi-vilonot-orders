@@ -20,7 +20,7 @@
   // ---------- רשימות לבחירה ----------
   const orderOpts = () => rows('orders').slice().sort((a, b) => custName(a).localeCompare(custName(b), 'he')).map(o => [o.id, [custName(o).trim(), o.fabric, num(o.price) ? m$(o.price) : '', o.status].filter(Boolean).join(' · ')]);
   const nameOpts = t => rows(t).slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'he')).map(c => [c.id, c.name]);
-  const pageOpts = () => rows('fadi_pad').slice().sort((a, b) => num(b.num) - num(a.num)).map(p => [p.id, `דף ${p.num} · ${p.customer || 'בלי שם'}${num(p.cost) ? ' · ' + m$(p.cost) : ''}`]);
+  const pageOpts = () => rows('fadi_pad').slice().sort((a, b) => num(b.num) - num(a.num)).map(p => [p.id, `דף ${p.num}${p.maker ? ' (מרסל)' : ''} · ${p.customer || 'בלי שם'}${num(p.cost) ? ' · ' + m$(p.cost) : ''}`]);
   const listOf = (t, f) => { const x = h.field(h.table(t), f); return ((x && x.options) || []).map(o => [o.v || o, o.v || o]); };
   function removeLabel(key) {
     const [t, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
@@ -29,7 +29,7 @@
     if (t === 'rail_prep') return `מסילה · ${r.who || 'בלי שם'} · ${r.len || '?'} מטר · ${dayTxt(r.date)}`;
     if (t === 'install_jobs') return `משימה בלו״ז · ${r.name || r.task || ''} · ${dayTxt(r.date)}`;
     if (t === 'visits') return `ביקור להצעת מחיר · ${r.name || ''} · ${dayTxt(r.date)}`;
-    if (t === 'fadi_pad') return `דף מס׳ ${r.num} · ${r.customer || 'בלי שם'} · ${dayTxt(r.date)}`;
+    if (t === 'fadi_pad') return `דף מס׳ ${r.num}${r.maker ? ' (מרסל)' : ''} · ${r.customer || 'בלי שם'} · ${dayTxt(r.date)}`;
     if (t === 'orders') return `הזמנה · ${custName(r)} · ${m$(r.price)}`;
     if (t === 'purchases') return `קנייה · ${(by('suppliers', r.supplier) || {}).name || ''} · ${r.what || ''} · ${m$(r.amount)} · ${custName(by('orders', r.order))}`;
     if (t === 'supplierPayments') return `תשלום ל${(by('suppliers', r.supplier) || {}).name || ''} · ${m$(r.amount)} · ${dayTxt(r.date)}`;
@@ -195,8 +195,10 @@
       const split = x => `${m$(x.now)} על מה שהתקבל, ${m$(x.next)} על הזמנות חדשות`;
       if (v.q === 'suppliers') L.push(`לשלם לספקים: ${split(list.reduce((a, x) => ({ now: a.now + x.now, next: a.next + x.next }), { now: 0, next: 0 }))}`);
       list.filter(x => v.q === 'supplier' || x.d).forEach(x => L.push(x.d >= 0 ? `ל${x.s.name}: ${x.d ? split(x) : m$(0)}` : `אצל ${x.s.name} יש לך יתרה של ${m$(-x.d)}`));
-      const miss = rows('fadi_pad').filter(p => !num(p.cost)).length;
-      if (miss && list.some(x => /פאדי/.test(x.s.name))) L.push(miss === 1 ? 'יש דף אחד של המתפרה בלי מחיר, והוא לא נספר' : `יש ${miss} דפים של המתפרה בלי מחיר, והם לא נספרו`);
+      [['פאדי', p => !p.maker], ['מרסל', p => p.maker === 'marcel']].forEach(([who, mine]) => {
+        const miss = rows('fadi_pad').filter(p => mine(p) && !num(p.cost)).length;
+        if (miss && list.some(x => x.s.name.includes(who))) L.push(miss === 1 ? `יש דף אחד של ${who} בלי מחיר, והוא לא נספר` : `יש ${miss} דפים של ${who} בלי מחיר, והם לא נספרו`);
+      });
     } else if (v.q === 'debtors') {
       const list = rows('orders').filter(o => ViOrder.confirmed(o) && left(o) > 0).sort((a, b) => left(b) - left(a));
       L.push(list.length ? `נשאר לגבות ${m$(list.reduce((a, o) => a + left(o), 0))}, מ-${list.length} הזמנות` : 'אף אחד לא חייב'); list.slice(0, 12).forEach(o => L.push(`${custName(o).trim()}: ${m$(left(o))}`)); if (list.length > 12) L.push(`ועוד ${list.length - 12}`);
@@ -311,7 +313,7 @@
     const key = ViRails.wordsOf(hit.name).join(' ');
     const lens = ViRails.missing(hit.lens, rows('rail_prep').filter(r => r.date === a.v.date && (r.ord === hit.id || ViRails.wordsOf(r.who).join(' ') === key)).map(r => r.len));
     if (!lens.length) return [{ ...a, warn: `כל המסילות של ${hit.name} כבר רשומות ביום הזה` }];
-    const warn = [a.warn === 'לא שמעתי אורך' ? '' : a.warn, hit.src === 'p' ? 'האורך לפי הדף לפאדי, כדאי לוודא' : ''].filter(Boolean).join('. ');
+    const warn = [a.warn === 'לא שמעתי אורך' ? '' : a.warn, hit.src === 'p' ? 'האורך לפי הדף למתפרה, כדאי לוודא' : ''].filter(Boolean).join('. ');
     return lens.map(len => ({ ...a, v: { ...a.v, len }, warn }));
   }
   const val = (x, v) => (typeof x === 'function' ? x(v) : x);

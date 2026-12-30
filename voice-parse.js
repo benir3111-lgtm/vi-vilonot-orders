@@ -358,10 +358,21 @@
       return [{ kind: 'note', v: { order: o.order ? o.order.id : '', note: w.slice(from).join(' ').replace(/^ש(?=[א-ת]{3})/, '').replace(/_/g, ' ') }, warn: o.warn }];
     }
 
+    // מרסל היא מתפרה אחרת, עם פנקס משלה: פותחים דף חדש, או את הדף הקיים של הלקוח
+    const maker = MARCEL.test(t) ? 'marcel' : / [הלבמשו]{0,2}(?:פאדי|מתפרה)(?= )/.test(t) ? '' : null;
+    const padsOf = m => (db.pads || []).filter(p => m === null || (p.maker || '') === m).sort((a, b) => (+b.num || 0) - (+a.num || 0));
+    if (maker === 'marcel' && / (?:ה?דף|ה?פנקס|הזמנת עבודה)(?= )/.test(t) && !RE.del.test(t) && !RE.ask.test(t) && !PRICE.test(t)) {
+      const w = words(), c = cust(new Set(w.flatMap((x, i) => (/מרסל$/.test(x) ? [i] : [])))), num = (/ דף (?:מספר |מס )?(\d{1,4})(?= )/.exec(t) || [])[1];
+      const old = SEND.test(t) || num || / (?:תפתח|תפתחי|תראה|תראי|ה?פנקס)(?= )/.test(t);
+      const p = old && padsOf('marcel').find(x => (num ? +x.num === +num : c.id && ((db.orders || []).some(o => o.id === x.orderId && o.customer === c.id) || x.customer === c.row.name)));
+      const o = c.id && ordersFor([c.id], openO)[0];
+      return [{ kind: 'open', v: { hash: p ? '#/x/marcel?id=' + p.id : old ? '#/x/marcel' : '#/x/marcel?new=1' + (o ? '&order=' + o.id : '') } }];
+    }
+
     // שליחה: הלו״ז למתקין, או דף קיים לפאדי
     if (SEND.test(t)) {
       if (/ [הלב]*(?:דף|פאדי|מתפרה)(?= )/.test(t)) {
-        const w = words(), pads = (db.pads || []).slice().sort((a, b) => (+b.num || 0) - (+a.num || 0));
+        const w = words(), pads = padsOf('');
         const c = cust(), num = (/ (\d{4})(?= )/.exec(t) || [])[1];
         const p = pads.find(x => num && String(x.num) === num) || (c.id && pads.find(x => { const o = (db.orders || []).find(y => y.id === x.orderId); return o && o.customer === c.id; })) || pads.find(x => { const f = findNames([{ name: x.customer || '' }], w)[0]; return f && f.score >= 0.75; });
         return [{ kind: 'open', v: { hash: p ? '#/x/fadi?id=' + p.id : '#/x/fadi' } }];
@@ -464,7 +475,7 @@
     if (buying) {
       let date, method; [date, t] = takeDate(t, now, true, false); [method, t] = takeMethod(t);
       const s = sup()[0], o = pickOrder(null, s && new Set(s.used)), amount = amountOf(t);
-      const page = s && /פאדי/.test(s.row.name || '') || (s && s.row.name === 'המתפרה') ? (db.pads || []).find(p => o.order && p.orderId === o.order.id && !+p.cost) : null;
+      const page = s && /פאדי/.test(s.row.name || '') || (s && s.row.name === 'המתפרה') || (s && /מרסל/.test(s.row.name) && / ו?(?:תפר|תפרה|תפרו|ל?תפירה)(?= )/.test(t)) ? padsOf(/מרסל/.test(s.row.name) ? 'marcel' : '').find(p => o.order && p.orderId === o.order.id && !+p.cost) : null;
       if (page) return [{ kind: 'pageCost', v: { page: page.id, cost: amount }, warn: o.warn }];
       const w = words(), out = new Set([...(s ? s.used : []), ...((findNames(db.customers || [], w, s && new Set(s.used))[0] || {}).used || [])]);
       const what = w.filter((x, i) => !out.has(i) && !/^(?:ו?(?:קניתי|קנינו|קנייה|קניה|הזמנתי|לקחתי|חשבונית|תפר|תפרה|תפרו)|₪|ב|של|ל|מ|את|עבור|בשביל|תוסיף|תרשום|תכניס|לי|על|סך|בסך|חדשה)$/.test(x) && x !== String(amount)).join(' ').replace(/_/g, ' ');
@@ -503,7 +514,7 @@
     if (amount && (/ (?:הדף|דף)(?= )/.test(t) || (kind0('page') && !st) || (kind0('page') && s0))) {
       const o = pickOrder(null, s0 && new Set(s0.used)), num = (/ דף (?:מספר |מס )?(\d{4})(?= )/.exec(t) || [])[1];
       const cn = o.c.row ? nameParts(o.c.row.name).join(' ') : '';
-      const page = (db.pads || []).find(p => num && String(p.num) === num) || (db.pads || []).find(p => o.order && p.orderId === o.order.id) || (cn && (db.pads || []).find(p => findNames([{ name: p.customer }], cn.split(' '))[0]));
+      const pool = padsOf(maker), page = pool.find(p => num && String(p.num) === num) || pool.find(p => o.order && p.orderId === o.order.id) || (cn && pool.find(p => findNames([{ name: p.customer }], cn.split(' '))[0]));
       return [{ kind: 'pageCost', v: { page: page ? page.id : '', cost: num ? amountOf(t.replace(num, ' ')) : amount }, warn: page ? '' : 'לא מצאתי את הדף. תבחר מהרשימה' }];
     }
     if (st && !(amount && kind0('price'))) { const o = pickOrder(); return [{ kind: 'status', v: { order: o.order ? o.order.id : '', status: st }, warn: o.warn }]; }
@@ -517,11 +528,12 @@
   }
 
   // ---------- דף לפאדי ----------
+  const MARCEL = / ו?[לבשמ]{0,2}מרסל(?= )/;
   const PADKEY = / [ובהל]{0,2}(?:גובה|רוחב|קפל|שטייף|שטיף|סטייף|סטיף|שטאיף|סיכה|סיכות|סיקה|מכפלת|מחפלת|פי|חצי|חלון|אמריקאי|אמריקאית|בננה|שטוח|שטוחה|כיווץ|קיווץ|פרוס|פרוסה|כמות|סוג)(?= )/;
   const OTHER = / ו?(?:שילם|שילמה|שילמו|שילמתי|קיבלתי|העברתי|קניתי|ה?מסילה|ה?מסילות|תמחק|תבטל|ה?התקנה|לקוח חדש|לקוחה חדשה|הזמנה חדשה|כמה|תפתח את|הערה|תשלח|תשלחי|שלח)(?= )/;
   const SEND = / ו?(?:תשלח|תשלחי|שלח|לשלוח|שליחה)(?= |$)/;
   const PRICE = / (?:עולה|עלה|מחיר|המחיר|₪)(?= )/;
-  const padStart = (seg, rest) => / (?:ה?דף|הזמנת עבודה)(?= )/.test(seg) && !PRICE.test(seg) && !RE.del.test(seg) && !RE.ask.test(seg) && !SEND.test(seg)
+  const padStart = (seg, rest) => !MARCEL.test(seg) && / (?:ה?דף|הזמנת עבודה)(?= )/.test(seg) && !PRICE.test(seg) && !RE.del.test(seg) && !RE.ask.test(seg) && !SEND.test(seg)
     && (/ (?:דף|הזמנת עבודה)(?: עבודה)?(?: חדש)? (?:לפאדי|לפדי|למתפרה|חדש)(?= )/.test(seg) || PADKEY.test(seg) || seg.trim().split(' ').some(roomOf) || / גובה | רוחב /.test(rest));
   const ROOM1 = ['סלון', 'מטבח', 'מרפסת', 'משרד', 'כניסה', 'ממד', 'הורים', 'ילדים', 'שינה', 'בנות', 'בנים', 'אמבטיה', 'מקלחת', 'סוכה', 'לימוד', 'אורחים', 'מסדרון', 'יחידה', 'גלריה', 'ויטרינה'];
   const roomOf = w => ROOM1.find(r => w === r || (/^[בהלו]/.test(w) && w.slice(1) === r) || (/^[ול][בהל]/.test(w) && w.slice(2) === r));

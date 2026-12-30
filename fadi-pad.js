@@ -12,7 +12,8 @@
   const BLUE = '#1E40AF';
 
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
-  const pages = () => (h.rows[TABLE] || []).slice().sort((a, b) => (+b.num || 0) - (+a.num || 0));
+  // הדפים של מרסל נמצאים באותה טבלה עם maker, והם שייכים לפנקס שלו (marcel-pad.js)
+  const pages = () => (h.rows[TABLE] || []).filter(p => !p.maker).sort((a, b) => (+b.num || 0) - (+a.num || 0));
   const nextNum = () => Math.max(FIRST_NUM - 1, ...pages().map(p => +p.num || 0)) + 1;
   const fadi = () => (h.rows.suppliers || []).find(s => /פאדי/.test(s.name || ''));
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -69,7 +70,7 @@
 
   // דפים שנמחקו: שחזור או מחיקה לצמיתות (דרך סל המחזור)
   function deletedHtml() {
-    const del = window.ViTrash ? ViTrash.of(TABLE) : [];
+    const del = window.ViTrash ? ViTrash.of(TABLE).filter(e => !(e.row && e.row.maker)) : [];
     if (!del.length) return '';
     return `<section class="section"><div class="section__head"><h2>דפים שנמחקו (${del.length})</h2></div>
       <div style="padding:0 16px">${del.map(ViTrash.card).join('')}</div></section>`;
@@ -201,7 +202,7 @@
   // לפקודות בדיבור: הדף שפתוח עכשיו (גם אם עוד לא נשמר), ושמירה של דף שמולא בדיבור
   const copy = x => JSON.parse(JSON.stringify(x));
   window.ViPad = {
-    MAX_ROWS, blank: () => blank(''), pleats: PLEATS.map(p => p.v), steifs: STEIFS,
+    MAX_ROWS, blank: () => blank(''), pleats: PLEATS.map(p => p.v), steifs: STEIFS, toSewing,
     current: () => (onPad() ? copy(draft) : null),
     // שומר ומחזיר פעולת ביטול
     async put(d) {
@@ -234,7 +235,7 @@
     const cur = pages().find(p => p.id === draft.id);
     if (cur && cur.cost != null) draft.cost = cur.cost;
     if (cur) { draft.readyAt = cur.readyAt || ''; draft.received = cur.received || ''; }
-    await h.save(TABLE, JSON.parse(JSON.stringify(draft)));
+    await h.save(TABLE, JSON.parse(JSON.stringify(draft))); draftKey = draft.id; // אחרת "דף חדש" יפתח שוב את הדף שנשמר
     const q = '#/x/fadi?id=' + draft.id;
     if (location.hash !== q) history.replaceState(null, '', q);
   }
