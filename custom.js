@@ -45,7 +45,7 @@
   const confirmed = o => CONFIRMED.includes(o.status) || num(o.paid) > 0;
   // כשהסטטוס עובר ל"שולם", גם הסכום ששולם מתעדכן למחיר המלא
   // קנייה בלי הזמנה היא הוצאה כללית, ונספרת ברווח לפי התאריך שלה. קניות ישנות נשארות כמו שהיו
-  if (window.BLUEPRINT) BLUEPRINT.beforeSave = (table, row, old) => table === 'purchases' ? { ...row, general: !row.order && (old ? Boolean(old.general) : row.general !== false) } : table === 'orders' && row.status === 'שולם' && old && old.status !== 'שולם' && num(row.price) > num(row.paid) ? { ...row, paid: num(row.price) } : row;
+  if (window.BLUEPRINT) BLUEPRINT.beforeSave = (table, row, old) => table === 'supplierPayments' && !row.date ? { ...row, date: isoToday() } : table === 'purchases' ? { ...row, general: !row.order && (old ? Boolean(old.general) : row.general !== false) } : table === 'orders' && row.status === 'שולם' && old && old.status !== 'שולם' && num(row.price) > num(row.paid) ? { ...row, paid: num(row.price) } : row;
   const custOf = o => rows('customers').find(c => c.id === o.customer);
   // רחלי: סניף הצפון. היא מוכרת ומתקינה לבד, והכסף עובר דרכנו. מזוהה לפי "(רחלי)" בשם הלקוח
   const isRacheli = o => /\(\s*רחלי/.test((custOf(o) || {}).name || '');
@@ -64,6 +64,13 @@
     const owe = bought - paid, now = Math.max(0, got - paid);
     return { bought, paid, owe, now, next: Math.max(0, owe - now) };
   }
+  // תשלומים לספק, מהחדש לישן, ותמיד עם התאריך ליד. היתרה מהגיליון היא לא תשלום של יום מסוים
+  const payDay = v => { const d = v ? new Date(String(v).slice(0, 10) + 'T12:00') : null; return d && !isNaN(d) ? `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()}` : 'בלי תאריך'; };
+  const isOpening = p => /^יתר/.test(String(p.what || '').trim());
+  const paysOf = s => rows('supplierPayments').filter(p => p.supplier === s.id).sort((a, b) => isOpening(a) - isOpening(b) || String(b.date || '').localeCompare(String(a.date || '')));
+  const lastPay = s => { const p = paysOf(s).find(x => !isOpening(x)); return p ? `<br>תשלום אחרון: <span class="ltr">${h.esc(m$(p.amount))}</span> · ${payDay(p.date)}` : ''; };
+  const payList = s => { const l = paysOf(s); return l.length ? `<h3 style="margin:18px 0 8px">מה שילמת, ומתי</h3><div class="list" style="margin:0;padding:0">${l.map(p => `<a class="item" href="#/t/supplierPayments/${h.esc(p.id)}"><span class="item__main"><b>${isOpening(p) ? 'יתרה קודמת' : 'שולם ב-' + payDay(p.date)}</b><small>${h.esc([p.method, p.what].filter(Boolean).join(' · '))}</small></span><span class="item__end"><span class="money ltr">${h.esc(m$(p.amount))}</span></span></a>`).join('')}</div>` : ''; };
+  const isoToday = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
   const two = (now, next) => `<span class="vi-two"><span class="now"><b class="ltr">${h.esc(m$(now))}</b><small>התקבל</small></span><span><b class="ltr">${h.esc(m$(next))}</b><small>הזמנות חדשות</small></span></span>`;
   function monthStats(y, m) {
     const orders = rows('orders').filter(o => confirmed(o) && sameMonth(when(o, 'orderDate'), y, m));
@@ -166,7 +173,7 @@
       <section class="section"><div class="section__head"><h2>לשלם למתפרה ולספקים</h2><a href="#/t/supplierPayments/new">+ תשלום</a></div>
         ${sups.length ? `<div class="card vi-owe">${two(sum(sups, 'now'), sum(sups, 'next'))}<p class="muted">באדום: על הזמנות שכבר קיבלת. לידו: על הזמנות שעוד לא הגיעו.</p></div>` : ''}
         <div class="list">${sups.length ? sups.map(x => `<a class="item" href="#/t/suppliers/${h.esc(x.x.id)}">
-          <span class="item__main"><b>${h.esc(x.x.name)}</b><small>קנית <span class="ltr">${h.esc(m$(x.bought))}</span> · שילמת <span class="ltr">${h.esc(m$(x.paid))}</span></small></span>
+          <span class="item__main"><b>${h.esc(x.x.name)}</b><small>קנית <span class="ltr">${h.esc(m$(x.bought))}</span> · שילמת <span class="ltr">${h.esc(m$(x.paid))}</span>${lastPay(x.x)}</small></span>
           <span class="item__end">${x.owe > 0 ? two(x.now, x.next) : `<span class="money ltr" style="color:var(--c-green)">${h.esc(x.owe < 0 ? 'זכות ' + m$(-x.owe) : 'מאוזן')}</span>`}</span></a>`).join('') : '<div class="empty"><b>עוד אין ספקים</b>הוסף ספק כדי לעקוב אחרי מה שאתה חייב לו.</div>'}</div></section>
       ${fadiCosts()}
 
@@ -307,6 +314,8 @@
     if (!app || app.querySelector('.vi-extra')) return;
     const parts = location.hash.replace(/^#\/?/, '').split('?')[0].split('/').filter(Boolean);
     const anchor = app.querySelector('.actions');
+    // תשלום חדש לספק: התאריך של היום כבר כתוב, ואפשר לשנות
+    if (parts[1] === 'supplierPayments' && parts[2] === 'new') { const d = app.querySelector('input[name="date"]'); if (d && !d.value) d.value = isoToday(); }
 
     // כרטיס הזמנה: רווח, יתרה, וואטסאפ עם הסכום, וכפתור "שילם הכל"
     if (parts[0] === 't' && parts[1] === 'orders' && parts[2] && !parts[3] && anchor) {
@@ -342,7 +351,7 @@
         ${line('שילמת לו', m$(d.paid))}
         ${d.owe > 0 ? line('לשלם על מה שהתקבל', m$(d.now), 'color:#D11A2A;font-size:20px') + line('על הזמנות חדשות, עוד לא התקבלו', m$(d.next), 'font-size:20px') + line('סך הכל', m$(d.owe))
           : line(d.owe ? 'יש לך אצלו זכות' : 'אתה חייב לו', m$(Math.abs(d.owe)), 'color:var(--c-green);font-size:20px')}
-        <div class="btn-row" style="margin:12px 0 0"><a class="btn btn--primary btn--sm" href="#/t/supplierPayments/new?supplier=${encodeURIComponent(s.id)}">${h.icon('plus')}רישום תשלום</a></div>${gotList(s)}`));
+        <div class="btn-row" style="margin:12px 0 0"><a class="btn btn--primary btn--sm" href="#/t/supplierPayments/new?supplier=${encodeURIComponent(s.id)}">${h.icon('plus')}רישום תשלום</a></div>${payList(s)}${gotList(s)}`));
     }
 
     // כרטיס לקוח: כמה קנה בסך הכל וכמה עוד חייב
