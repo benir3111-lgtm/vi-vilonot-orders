@@ -1,8 +1,9 @@
 /**
  * @OnlyCurrentDoc
- * וי וילונות: מעביר תשלומים מהאפליקציה לגיליון הזה, כל 5 דקות.
+ * וי וילונות: מעביר כל שינוי מהאפליקציה לגיליון הזה, כל 5 דקות:
+ * הזמנה חדשה, כמה שולם, מחיר, עיר, סוג בד, עלות תפירה ובד, ותשלומים לספקים עם התאריך.
  * וגם: מאתר כתובות וזמני נסיעה בגוגל מאפ לסידור המסלול של ההתקנות.
- * נוגע רק בעמודה "שולם". לא מוחק שורות, ולא מוריד סכום שרשמת בעצמך.
+ * לא מוחק שורות, ולא נוגע במה ששינית בגיליון בעצמך. הצעות מחיר נכנסות רק כשהן הופכות להזמנה.
  * להפעלה: בוחרים למעלה "connect" ולוחצים "הפעלה".
  */
 var VI_URL = '__URL__', VI_KEY = '__KEY__', VI_TOKEN = '__TOKEN__';
@@ -45,22 +46,34 @@ function viSync() {
   if (!lock.tryLock(1000)) return;
   try {
     var props = PropertiesService.getScriptProperties();
-    var res = UrlFetchApp.fetch(VI_URL + '/rest/v1/rpc/sheet_sync', {
+    var res = UrlFetchApp.fetch(VI_URL + '/rest/v1/rpc/sheet_feed', {
       method: 'post', contentType: 'application/json', headers: { apikey: VI_KEY, Authorization: 'Bearer ' + VI_KEY },
       payload: JSON.stringify({ p_token: VI_TOKEN, p_report: JSON.parse(props.getProperty('viReport') || 'null') })
     });
-    var orders = JSON.parse(res.getContentText());
-    if (!orders) throw new Error('הקוד לא תקף. מעתיקים אותו שוב מההגדרות באפליקציה');
-    props.setProperty('viReport', JSON.stringify(viApply(SpreadsheetApp.getActiveSpreadsheet().getSheets()[0], orders)));
+    var feed = JSON.parse(res.getContentText());
+    if (!feed || !feed.orders) throw new Error('הקוד לא תקף. מעתיקים אותו שוב מההגדרות באפליקציה');
+    var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0], seen = JSON.parse(props.getProperty('viSeen') || '[]');
+    var rep;
+    try { rep = viApply(sheet, feed.orders, seen); rep.pays = viPays(sheet, feed.pays || []); }
+    finally { props.setProperty('viSeen', JSON.stringify(seen.slice(-700))); }
+    props.setProperty('viReport', JSON.stringify(rep));
   } finally { lock.releaseLock(); }
 }
 
-function viApply(sheet, orders) {
+var VI_FROM = '2026-12-30T19:10:00Z'; // עד הרגע הזה הגיליון סונכרן ביד. הזמנה ישנה יותר שאין לה שורה לא תתווסף לבד
+var VI_HEB = ['טבת', 'שבט', 'אדר', 'ניסן', 'אייר', 'סיוון', 'תמוז', 'אב', 'אלול', 'תשרי', 'חשוון', 'כסלו'];
+var VI_GREG = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+// שאר העמודות: שם הכותרת, השדה באפליקציה, והאם זה מספר
+var VI_COLS = [['סוג בד', 'fabric'], ['קניה פאדי', 'fadi', 1], ['קניה אלי', 'eli', 1], ['קניה מרסל', 'marcel', 1], ['מכירה', 'price', 1], ['איזור עיר', 'city']];
+
+// seen: הזמנות שכבר היו בגיליון. אם מחקת שורה, היא לא תחזור
+function viApply(sheet, orders, seen) {
   var values = sheet.getDataRange().getDisplayValues();
   var head = values[0].map(function (x) { return String(x).trim(); });
   var cName = head.indexOf('שם'), cPrice = head.indexOf('מכירה'), cPaid = head.indexOf('שולם');
   if (cName < 0 || cPrice < 0 || cPaid < 0) throw new Error('לא נמצאו העמודות: שם, מכירה, שולם');
-  // מחפשים שורות חדשות לחיבור רק בשני החודשים האחרונים, כי שמות ומחירים חוזרים על עצמם לאורך השנה
+  var cols = VI_COLS.map(function (c) { return { i: head.indexOf(c[0]), k: c[1], num: c[2] }; }).filter(function (c) { return c.i >= 0; });
+  // מחפשים שורות לחיבור רק בשני החודשים האחרונים, כי שמות ומחירים חוזרים על עצמם לאורך השנה
   var heads = [];
   values.forEach(function (r, i) { if (i && viIsMonth(r, cName, cPrice)) heads.push(i); });
   var from = heads.length > 1 ? heads[heads.length - 2] : 1;
@@ -70,42 +83,102 @@ function viApply(sheet, orders) {
   sheet.createDeveloperMetadataFinder().withKey('viOrder').find().forEach(function (m) {
     var row = m.getLocation().getRow(); if (!row) return;
     var v = JSON.parse(m.getValue()), i = row.getRow() - 1;
-    links[v.id] = { meta: m, i: i, last: v.last }; taken[i] = true;
+    if (links[v.id]) return;
+    links[v.id] = { meta: m, i: i, last: v.last, f: v.f || {} }; taken[i] = true;
   });
 
-  var updated = 0, missing = [], linked = 0, plan = [];
+  var first = !seen.length, updated = 0, added = 0, missing = [], linked = 0, plan = [], key = function (o) { return String(o.id).slice(0, 8); };
   orders.forEach(function (o) {
     var l = links[o.id];
     if (l) { plan.push([o, l]); return; }
-    var hits = [];
+    var hits = [], near = [], empty = [];
     for (var i = from; i < values.length; i++) {
-      if (taken[i] || viIsMonth(values[i], cName, cPrice)) continue;
-      if (viNum(values[i][cPrice]) === o.price && viSame(values[i][cName], o.name)) hits.push(i);
+      if (taken[i] || viIsMonth(values[i], cName, cPrice) || !viSame(values[i][cName], o.name)) continue;
+      var p = viNum(values[i][cPrice]);
+      (p === o.price ? hits : p ? near : empty).push(i);
     }
-    plan.push([o, hits.length === 1 ? { i: hits[0] } : null]);
+    if (!hits.length && !near.length && empty.length === 1) hits = empty; // שורה שכתוב בה רק השם
+    if (o.quote && !hits.length) return; // הצעת מחיר עוד לא נכנסת
+    if (first && !hits.length && new Date(o.created_at) < new Date(VI_FROM)) seen.push(key(o));
+    plan.push([o, hits.length === 1 ? { i: hits[0] } : null, !hits.length && !near.length && seen.indexOf(key(o)) < 0]);
   });
   // אם שתי הזמנות מתאימות לאותה שורה, לא מנחשים
   var count = {};
   plan.forEach(function (p) { if (p[1]) count[p[1].i] = (count[p[1].i] || 0) + 1; });
   plan.forEach(function (p) {
     var o = p[0], l = p[1];
+    if (!l && p[2] && viWords(o.name).length) { l = { i: viNewRow(sheet, values, cName, cPrice, o) }; added++; }
     if (!l || count[l.i] > 1 || !values[l.i]) { missing.push(o.name); return; }
-    linked++;
-    var cell = String(values[l.i][cPaid]).trim();
+    linked++; if (seen.indexOf(key(o)) < 0) seen.push(key(o));
+    var n = l.i + 1, cell = String(values[l.i][cPaid]).trim();
     var want = o.price > 0 && o.paid >= o.price ? '✅️' : 'שולם ' + o.paid;
     var mine = l.last && cell === l.last; // הערך שבתא נכתב מכאן, אז מותר גם לתקן אותו למטה
     var put = cell !== want && (mine || (o.paid > 0 && viPaid(cell, o.price) < o.paid));
-    if (put && !mine && o.paid <= 0) put = false;
     if (put) {
       if (o.paid <= 0) want = '';
-      sheet.getRange(l.i + 1, cPaid + 1).setValue(want); updated++;
+      sheet.getRange(n, cPaid + 1).setValue(want); updated++;
     }
-    var last = put ? want : (l.last || '');
-    var val = JSON.stringify({ id: o.id, last: last });
-    if (!l.meta) sheet.getRange((l.i + 1) + ':' + (l.i + 1)).addDeveloperMetadata('viOrder', val);
-    else if (last !== (l.last || '')) l.meta.setValue(val);
+    var last = put || cell === want ? want : (l.last || ''), f = {}, was = l.f || {};
+    // שאר העמודות: כותבים רק אם התא ריק או שנשאר כמו בפעם הקודמת. מה ששינית בגיליון נשאר
+    cols.forEach(function (c) {
+      var now = String(values[l.i][c.i] || '').trim(), v = c.num ? String(+o[c.k] || '') : String(o[c.k] || '').trim(), before = was[c.k] || '';
+      var same = c.num ? viNum(now) === (+v || 0) : now === v;
+      if (c.num && now && !viNum(now)) same = false;
+      var kept = c.num ? now !== '' && viNum(now) === +before : now === before;
+      if (v && !same && (before ? (kept && v !== before) || (!now && v !== before) : !now)) {
+        sheet.getRange(n, c.i + 1).setValue(c.num ? +v : v); updated++; f[c.k] = v;
+      } else f[c.k] = same ? v : before;
+      if (!f[c.k]) delete f[c.k];
+    });
+    var val = JSON.stringify({ id: o.id, last: last, f: f });
+    if (!l.meta) sheet.getRange(n + ':' + n).addDeveloperMetadata('viOrder', val);
+    else if (l.meta.getValue() !== val) l.meta.setValue(val);
   });
-  return { linked: linked, updated: updated, missing: missing.slice(0, 30) };
+  return { linked: linked, updated: updated, added: added, missing: missing.slice(0, 30) };
+}
+
+// שורה חדשה אחרי השורה האחרונה. אם התחיל חודש חדש, קודם נכתבת כותרת של החודש
+function viNewRow(sheet, values, cName, cPrice, o) {
+  var last = 0, headRow = 0;
+  values.forEach(function (r, i) { if (!i) return; if (String(r[cName]).trim() || String(r[cPrice]).trim()) last = i; if (viIsMonth(r, cName, cPrice)) headRow = i; });
+  function put(text, like) {
+    var i = last + 1;
+    while (values[i] && values[i].slice(0, 8).some(function (x) { return String(x).trim(); })) i++;
+    while (values.length <= i) values.push(values[0].map(function () { return ''; }));
+    if (i + 1 > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), 20);
+    if (like) sheet.getRange(like + 1, 1, 1, 8).copyTo(sheet.getRange(i + 1, 1, 1, 8), { formatOnly: true });
+    sheet.getRange(i + 1, cName + 1).setValue(text); values[i][cName] = text; last = i; return i;
+  }
+  var sample = last !== headRow ? last : last - 1, m = +String(o.month || '').slice(5, 7) - 1;
+  var cur = headRow ? VI_GREG.indexOf(String(values[headRow][cName]).trim().split(/\s+/)[0].replace('פבואר', 'פברואר')) : -1, ahead = (m - cur + 12) % 12;
+  if (m >= 0 && cur >= 0 && ahead > 0 && ahead < 4) put(VI_GREG[m] + ' ' + VI_HEB[m], headRow);
+  return put(o.name, sample > 0 ? sample : 0);
+}
+
+// תשלומים לספקים: המספר נשאר מספר, והתאריך מוצג לידו
+function viPays(sheet, pays) {
+  var values = sheet.getDataRange().getDisplayValues(), head = values[0].map(function (x) { return String(x).trim(); }), links = {}, n = 0;
+  sheet.createDeveloperMetadataFinder().withKey('viPay').find().forEach(function (m) {
+    var row = m.getLocation().getRow(); if (row) { var v = JSON.parse(m.getValue()); links[v.id] = { meta: m, v: v, row: row.getRow() }; }
+  });
+  pays.forEach(function (p) {
+    var c = head.indexOf({ fadi: 'תשלום פאדי', eli: 'תשלום אלי', marcel: 'תשלום מרסל' }[p.who]); if (c < 0 || !(p.amount > 0)) return;
+    var d = /^\d{4}-(\d\d)-(\d\d)/.exec(p.date || ''), day = d ? +d[2] + '.' + +d[1] : '', l = links[p.id], row;
+    if (l) {
+      if (l.v.a === p.amount && l.v.d === day) return;
+      if (parseFloat(String(values[l.row - 1][c]).replace(/,/g, '')) !== l.v.a) return; // שינית בגיליון בעצמך
+      row = l.row;
+    } else {
+      var end = 0; values.forEach(function (r, i) { if (String(r[c]).trim()) end = i; });
+      row = end + 2; while (values.length < row) values.push(values[0].map(function () { return ''; }));
+      if (row > sheet.getMaxRows()) sheet.insertRowsAfter(sheet.getMaxRows(), 20);
+    }
+    var x = sheet.getRange(row, c + 1); x.setValue(p.amount); x.setNumberFormat(day ? '0" (' + day + ')"' : '0');
+    values[row - 1][c] = String(p.amount); n++;
+    var val = JSON.stringify({ id: p.id, a: p.amount, d: day });
+    if (l) l.meta.setValue(val); else sheet.getRange(row + ':' + row).addDeveloperMetadata('viPay', val);
+  });
+  return n;
 }
 
 function viIsMonth(r, cName, cPrice) { return VI_MONTHS.indexOf(String(r[cName]).trim().split(/\s+/)[0]) >= 0 && !viNum(r[cPrice]); }
@@ -116,7 +189,7 @@ function viPaid(cell, price) {
   return (cell.replace(/,/g, '').match(/\d+(\.\d+)?/g) || []).reduce(function (a, x) { return a + parseFloat(x); }, 0);
 }
 function viWords(s) {
-  return String(s || '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\([^)]*\)/g, ' ').replace(/משפחת|משפחה/g, ' ')
+  return String(s || '').replace(/["'׳״]/g, '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '').replace(/\([^)]*\)/g, ' ').replace(/משפחת|משפחה/g, ' ')
     .replace(/[^א-תa-zA-Z0-9]+/g, ' ').replace(/יי/g, 'י').replace(/וו/g, 'ו').trim().split(' ').filter(Boolean);
 }
 function viNear(a, b) {
