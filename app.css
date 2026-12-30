@@ -410,4 +410,4 @@ h1, h2, h3 { font-family: var(--font-head); font-weight: var(--head-weight); lin
 .nav--many:has(a:nth-child(10)) { padding-inline: 2px; }
 .nav--many:has(a:nth-child(10)) a { font-size: 10.5px; letter-spacing: -.2px; }
 /* כותרות באדום בהזמנה, שיהיה ברור (בקשת בני) */
-.f:is([data-f="photoBefore"], [data-f="photoChosen"], [data-f="fabricPrice"]) > :is(label, span:not(.err)) { color: #D11A2A; font-size: 17px; font-weight: 800; }
+[data-form="orders"] .f > :is(label, span:not(.err)) { color: #D11A2A; font-size: 17px; font-weight: 800; }
