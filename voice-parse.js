@@ -652,10 +652,10 @@
     v.rows = v.rows.map(x => ({ ...x, h: m(x.h), w: m(x.w) }));
     if (v.halfAll && !v.rows.length && cont) v.rows = [{ room: '', h: '', w: '', half: v.halfAll }];
     // מה שאין לו מקום בדף של מרסל נכנס להערות
-    const extra = [['steif', 'שטייף'], ['p', 'פי'], ['s', 'סיכה'], ['qty', 'כמות הבד:']].filter(([k]) => v[k]).map(([k, l]) => `${l} ${v[k]}`);
+    const extra = [['steif', 'שטייף'], ['s', 'סיכה'], ['qty', 'כמות הבד:']].filter(([k]) => v[k]).map(([k, l]) => `${l} ${v[k]}`);
     if (['אמריקאי', 'פרוס'].includes(v.pleat)) { extra.unshift('קפל ' + v.pleat); v.pleat = ''; }
-    const out = { order: v.order || '', customer: v.customer || '', date: v.date || '', fabricType: v.fabricType || '', rows: v.rows, parts, m: v.m || '', pleat: v.pleat || '', roman, notes: [...extra, notes].filter(Boolean).join('. ') };
-    if (!cont && !out.rows.length && !['parts', 'm', 'pleat', 'roman', 'notes'].some(k => out[k])) return { kind: 'open', v: { hash: '#/x/marcel?new=1' + (out.order ? '&order=' + out.order : '') } };
+    const out = { order: v.order || '', customer: v.customer || '', date: v.date || '', fabricType: v.fabricType || '', rows: v.rows, parts, p: v.p || '', m: v.m || '', pleat: v.pleat || '', roman, notes: [...extra, notes].filter(Boolean).join('. ') };
+    if (!cont && !out.rows.length && !['parts', 'p', 'm', 'pleat', 'roman', 'notes'].some(k => out[k])) return { kind: 'open', v: { hash: '#/x/marcel?new=1' + (out.order ? '&order=' + out.order : '') } };
     return { kind: 'marcelPad', cont: Boolean(cont), v: out, warn: r.warn || '' };
   }
 

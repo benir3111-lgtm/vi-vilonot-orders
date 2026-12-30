@@ -6,7 +6,7 @@
   const h = window.LazyApp && LazyApp.helpers;
   if (!h) return;
   const TABLE = 'fadi_pad', MAKER = 'marcel', BLUE = '#1E40AF', esc = h.esc;
-  const PLEATS = ['בננה', 'שטוח', 'כיווץ'], ROMAN = ['רך', 'קשיח'];
+  const PLEATS = ['בננה', 'שטוח', 'כיווץ'], ROMAN = ['רך', 'קשיח'], HEMS = ['7', '5'];
   const pages = () => (h.rows[TABLE] || []).filter(p => p.maker === MAKER).sort((a, b) => (+b.num || 0) - (+a.num || 0));
   const pad4 = n => String(n).padStart(4, '0');
   const nextNum = () => pad4(Math.max(0, ...pages().map(p => +p.num || 0)) + 1);
@@ -16,12 +16,19 @@
   const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); }));
   const copy = x => JSON.parse(JSON.stringify(x));
   const row = d => (d.rows && d.rows[0]) || {};
+  // בשורה "הזמנה" מרסל צריך לראות של מי ההזמנה, ולא מספר. אם שינו את השם בדף, גם הדפים הבאים יוצאים כך
+  const mine = d => { const o = d.orderId && orderOf(d.orderId), v = String(d.orderNo || '').trim(); return v && !(o && String(o.num) === v) ? v : ''; };
+  const myName = () => pages().map(mine).find(v => v && !/^\d+$/.test(v)) || 'Beni';
+  const nameOn = d => mine(d) || myName();
+  // המכפלת: 7 או 5 ס"מ מסומנים בדף, ומידה אחרת נכתבת על הקו
+  const hem = m => { const x = /^\s*(\d+(?:[.,]\d+)?)\s*(?:ס["״']{0,2}מ|סנטימטר)?\s*$/.exec(m || ''); return x ? x[1] : ''; };
+  const hemTxt = m => (hem(m) ? hem(m) + ' ס״מ' : String(m || '').trim());
   const fabrics = () => { const f = h.field && h.field(h.table('orders'), 'fabric'); return ((f && f.options) || []).filter(x => x !== 'אחר'); };
 
   let draft = null, draftKey = '';
   function blank(orderId) {
     const o = orderId && (h.rows.orders || []).find(x => x.id === orderId), c = o && (h.rows.customers || []).find(x => x.id === o.customer);
-    return { id: uuid(), maker: MAKER, num: '', customer: c ? c.name : '', orderNo: o && o.num ? String(o.num) : '', date: today(), fabricType: o && o.fabric && o.fabric !== 'אחר' ? o.fabric : '', rows: [{ room: '', h: '', w: '' }], split: '', parts: '', m: '', pleat: '', roman: '', notes: '', sign: '', orderId: o ? o.id : '', sentAt: '' };
+    return { id: uuid(), maker: MAKER, num: '', customer: c ? c.name : '', orderNo: myName(), date: today(), fabricType: o && o.fabric && o.fabric !== 'אחר' ? o.fabric : '', rows: [{ room: '', h: '', w: '' }], split: '', parts: '', p: '', m: '', pleat: '', roman: '', notes: '', sign: '', orderId: o ? o.id : '', sentAt: '' };
   }
   // עוד דפים של אותו לקוח שמולאו ועוד לא נשלחו
   const waiting = d => pages().filter(p => p.id !== d.id && !p.sentAt && (d.orderId ? p.orderId === d.orderId : !p.orderId && d.customer.trim() && String(p.customer || '').trim() === d.customer.trim()));
@@ -36,7 +43,7 @@
     if (!draft || (id ? draft.id !== id : draftKey !== key)) {
       const saved = id && pages().find(p => p.id === id);
       if (id && !saved) { draft = null; return listView(); }
-      draft = saved ? copy(saved) : blank(params.get('order')); draftKey = key;
+      draft = saved ? copy(saved) : blank(params.get('order')); draftKey = key; draft.orderNo = nameOn(draft);
       if (!draft.rows || !draft.rows.length) draft.rows = [{ room: '', h: '', w: '' }];
     }
     page(); // טוענים את הדף מראש, כדי שהשליחה תהיה מיידית
@@ -58,6 +65,7 @@
 
   const inp = (key, label, val, extra) => `<div class="f"><label for="mp-${key}">${label}</label><input id="mp-${key}" data-mp="${key}" value="${esc(val || '')}" autocomplete="off" ${extra || ''}></div>`;
   const opts = (group, list, val) => `<div class="mp-opts" role="group">${list.map(v => `<button type="button" class="chip-btn ${val === v ? 'on' : ''}" aria-pressed="${val === v}" data-mp-pick="${group}" data-v="${v}">${v}</button>`).join('')}</div>`;
+  const hemOpts = m => `<div class="mp-opts" role="group" aria-label="מכפלת">${HEMS.map(v => `<button type="button" class="chip-btn ${hem(m) === v ? 'on' : ''}" aria-pressed="${hem(m) === v}" data-mp-hem="${v}">${v} ס״מ</button>`).join('')}<input type="text" data-mp-hemx aria-label="מכפלת במידה אחרת" placeholder="אחר" inputmode="decimal" autocomplete="off" value="${esc(HEMS.includes(hem(m)) ? '' : m || '')}"></div>`;
   function formView() {
     const d = draft, s = marcel(), r = row(d), more = waiting(d).length;
     return `${h.top(`דף למרסל · מס׳ ${d.num || nextNum()}`, 'מתפרת מ.מ.ע וילונות', '#/x/marcel')}
@@ -65,19 +73,20 @@
         .mp{padding:0 16px 140px}.mp .card{margin:14px 0 0}.mp h3{margin:16px 0 10px;font-size:18px}.mp h3:first-child{margin-top:0}
         .mp .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}.mp .f{margin:0 0 12px;min-width:0}.mp .f:last-child{margin-bottom:0}.mp .two .f{margin-bottom:12px}
         .mp-opts{display:flex;gap:8px}.mp-opts .chip-btn{flex:1 1 0;min-width:0;justify-content:center;min-height:52px;font-size:17px}
-        .mp input{width:100%;min-width:0;box-sizing:border-box}.mp input[type=date]{padding-inline:10px;font-size:16px}
+        .mp-opts input{flex:1 1 0;min-width:0;width:0!important;text-align:center;min-height:52px;border:1.5px solid var(--line);border-radius:26px;background:var(--surface);color:inherit;font:inherit;padding:0 8px}.mp input{width:100%;min-width:0;box-sizing:border-box}.mp input[type=date]{padding-inline:10px;font-size:16px}
         .mp textarea{min-height:110px}.mp .actions{display:flex;flex-direction:column;gap:10px;margin-top:18px}.mp .actions .btn{justify-content:center}
       </style>
       <div class="mp">
         <section class="card set">
           ${inp('customer', 'שם הלקוח', d.customer, 'list="mp-custs"')}<datalist id="mp-custs">${(h.rows.customers || []).map(c => `<option value="${esc(c.name || '')}">`).join('')}</datalist>
-          <div class="two">${inp('orderNo', 'מספר הזמנה', d.orderNo, 'inputmode="numeric"')}${inp('date', 'תאריך', d.date, 'type="date"')}</div>
+          <div class="two">${inp('orderNo', 'הזמנה של', d.orderNo, 'dir="auto"')}${inp('date', 'תאריך', d.date, 'type="date"')}</div>
         </section>
         <div data-mp-fill>${fillHtml()}</div>
         <section class="card set">
-          ${inp('fabricType', 'סוג הבד', d.fabricType, 'list="mp-fabs" placeholder="למשל: פשתן"')}<datalist id="mp-fabs">${fabrics().map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+          <div class="two" style="grid-template-columns:minmax(0,2.4fr) minmax(0,1fr)">${inp('fabricType', 'סוג הבד', d.fabricType, 'list="mp-fabs" placeholder="למשל: פשתן"')}${inp('p', 'פי', d.p, 'inputmode="decimal" placeholder="3"')}</div><datalist id="mp-fabs">${fabrics().map(x => `<option value="${esc(x)}">`).join('')}</datalist>
           <div class="two">${inp('w', 'רוחב', r.w, 'inputmode="decimal"')}${inp('h', 'אורך', r.h, 'inputmode="decimal"')}</div>
-          <div class="two">${inp('room', 'חדר', r.room, 'placeholder="סלון"')}${inp('m', 'מכפלת', d.m)}</div>
+          ${inp('room', 'חדר', r.room, 'placeholder="סלון"')}
+          <h3>מכפלת</h3>${hemOpts(d.m)}
           <h3>האם לחלק?</h3>${opts('split', ['כן', 'לא'], d.split)}
           <div data-mp-parts style="margin-top:12px" ${d.split === 'כן' ? '' : 'hidden'}>${inp('parts', 'לכמה חלקים', d.parts, 'inputmode="numeric" placeholder="2"')}</div>
         </section>
@@ -109,7 +118,7 @@
   function planView(id) {
     const o = orderOf(id), c = o && (h.rows.customers || []).find(x => x.id === o.customer), back = '#/t/orders/' + esc(id);
     if (!o) return `${h.top('דפים למרסל', '', '#/x/marcel')}<div class="empty"><b>ההזמנה לא נמצאה</b></div>`;
-    if (!plan || plan.id !== id || plan.sizes !== o.sizes) plan = { id, sizes: o.sizes, wins: winsOf(o).map(w => ({ on: true, ...w })) };
+    if (!plan || plan.id !== id || plan.sizes !== o.sizes) plan = { id, sizes: o.sizes, p: '', m: '', wins: winsOf(o).map(w => ({ on: true, ...w })) };
     const n = plan.wins.filter(w => w.on).length, have = pages().filter(p => p.orderId === id).length;
     const more = w => [w.fabricType, w.split === 'כן' ? `לחלק${w.parts ? ' ל-' + w.parts : ''}` : w.split === 'לא' ? 'לא לחלק' : '', w.pleat && 'קפל ' + w.pleat, w.roman && 'רומי ' + w.roman, w.notes].filter(Boolean).join(' · ');
     const f = (i, k, label, v, x) => `<div class="f"><label for="mpl-${k}${i}">${label}</label><input id="mpl-${k}${i}" data-mpl="${k}" data-i="${i}" value="${esc(v)}" autocomplete="off" ${x || ''}></div>`;
@@ -119,6 +128,7 @@
       <div class="mpl">
         ${have ? `<p class="warn">כבר יש ${have === 1 ? 'דף אחד' : have + ' דפים'} למרסל על ההזמנה הזו. מה שתכין עכשיו ייווסף אליהם.</p>` : ''}
         ${plan.wins.length ? '<p>בודקים שהמידות נכונות, ומורידים את הסימון ממה שלא צריך.</p>' : `<div class="empty"><b>לא מצאתי מידות של וילונות לתפירה</b>אפשר להוסיף מידות בהזמנה, או למלא דף ביד.</div><a class="btn btn--primary" style="width:100%" href="#/x/marcel?new=1&order=${esc(id)}">${h.icon('plus')}מילוי דף ביד</a>`}
+        ${plan.wins.length ? `<section class="card set"><style>.mp-opts{display:flex;gap:8px}.mp-opts .chip-btn{flex:1 1 0;min-width:0;justify-content:center;min-height:52px;font-size:17px}.mp-opts input{flex:1 1 0;min-width:0;width:0!important;text-align:center;min-height:52px;border:1.5px solid var(--line);border-radius:26px;background:var(--surface);color:inherit;font:inherit;padding:0 8px}</style><h3 style="margin:0 0 10px">לכל הדפים</h3><div class="f"><label for="mpl-p">פי</label><input id="mpl-p" data-mpl-p value="${esc(plan.p)}" inputmode="decimal" placeholder="3" autocomplete="off"></div><div class="f" style="margin:12px 0 0"><label>מכפלת</label>${hemOpts(plan.m)}</div></section>` : ''}
         ${plan.wins.map((w, i) => `<section class="card set ${w.on ? '' : 'off'}"><label class="on"><input type="checkbox" data-mpl-on="${i}" ${w.on ? 'checked' : ''}>דף ${i + 1}</label>
           <div class="g">${f(i, 'room', 'חדר', w.room)}${f(i, 'w', 'רוחב', w.w, 'dir="ltr" style="text-align:right"')}${f(i, 'h', 'אורך', w.h, 'dir="ltr" style="text-align:right"')}</div>
           ${w.check ? `<p class="warn">${esc(w.check)}. כדאי לבדוק</p>` : ''}${more(w) ? `<p class="muted">${esc(more(w))}</p>` : ''}</section>`).join('')}
@@ -147,18 +157,26 @@
       if (was && ids.includes(was.customer)) return;
       const set = (k, v) => { draft[k] = v; const el = app.querySelector(`[data-mp="${k}"]`); if (el) el.value = v; };
       const o = open.length === 1 ? open[0] : null; draft.orderId = o ? o.id : '';
-      set('orderNo', o && o.num ? String(o.num) : ''); if (o && o.fabric && o.fabric !== 'אחר' && !draft.fabricType) set('fabricType', o.fabric);
+      if (o && o.fabric && o.fabric !== 'אחר' && !draft.fabricType) set('fabricType', o.fabric);
       draftKey = new URLSearchParams(location.hash.split('?')[1]).get('order') ? 'new:' + new URLSearchParams(location.hash.split('?')[1]).get('order') : 'new:';
       app.querySelector('[data-mp-fill]').innerHTML = fillHtml();
     }
   });
   app.addEventListener('input', e => {
+    if (e.target.matches('[data-mpl-p]') && onPlan()) { plan.p = e.target.value; return; }
+    if (e.target.matches('[data-mp-hemx]')) { const d = onPlan() ? plan : onPad() ? draft : null; if (d) { d.m = e.target.value; markHem(e.target.parentElement, d.m); } return; }
     const pl = e.target.closest('[data-mpl]'); if (pl && onPlan()) { plan.wins[+pl.dataset.i][pl.dataset.mpl] = pl.value; return; }
     const el = e.target.closest('[data-mp]'); if (!el || !onPad()) return;
     const k = el.dataset.mp;
     if (['w', 'h', 'room'].includes(k)) draft.rows[0][k] = el.value; else draft[k] = el.value;
   });
+  const markHem = (box, m) => box.querySelectorAll('[data-mp-hem]').forEach(b => { const on = b.dataset.mpHem === hem(m); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   app.addEventListener('click', async e => {
+    const hb = e.target.closest('[data-mp-hem]');
+    if (hb) {
+      const d = onPlan() ? plan : onPad() ? draft : null; if (!d) return;
+      d.m = hem(d.m) === hb.dataset.mpHem ? '' : hb.dataset.mpHem; hb.parentElement.querySelector('input').value = ''; markHem(hb.parentElement, d.m); return;
+    }
     const rm = e.target.closest('[data-mp-rm]');
     if (rm) {
       const p = pages().find(x => x.id === rm.dataset.mpRm);
@@ -169,7 +187,7 @@
     const go = e.target.closest('[data-mpl-go]');
     if (go && onPlan()) {
       go.disabled = true;
-      const list = plan.wins.filter(w => w.on).map(w => { const d = blank(plan.id); return { ...d, fabricType: w.fabricType || d.fabricType, rows: [{ room: w.room, w: w.w, h: w.h }], split: w.split, parts: w.parts, pleat: w.pleat, roman: w.roman, notes: w.notes }; });
+      const list = plan.wins.filter(w => w.on).map(w => { const d = blank(plan.id); return { ...d, fabricType: w.fabricType || d.fabricType, rows: [{ room: w.room, w: w.w, h: w.h }], split: w.split, parts: w.parts, p: plan.p.trim(), m: plan.m.trim(), pleat: w.pleat, roman: w.roman, notes: w.notes }; });
       try { const undo = await putMany(list); await goTo('#/x/marcel?id=' + list[0].id); h.toast(list.length === 1 ? 'הדף מוכן' : `${list.length} דפים מוכנים. שולחים את כולם בלחיצה אחת למטה`, async () => { try { await undo(); await goTo('#/x/marcel'); h.toast('בוטל'); } catch (_) { h.toast('הביטול לא הושלם. בודקים את הקליטה'); } }); }
       catch (_) { go.disabled = false; h.toast('השמירה נכשלה. בודקים את הקליטה ומנסים שוב'); }
       return;
@@ -193,7 +211,7 @@
       if (what === 'pdf') { download(await makeFile(draft)); h.toast('הקובץ ירד'); }
       if (what === 'next') {
         const o = draft;
-        draft = { ...blank(''), customer: o.customer, orderNo: o.orderNo, orderId: o.orderId, date: o.date, fabricType: o.fabricType, m: o.m, pleat: o.pleat, roman: o.roman, sign: o.sign };
+        draft = { ...blank(''), customer: o.customer, orderNo: o.orderNo, orderId: o.orderId, date: o.date, fabricType: o.fabricType, p: o.p || '', m: o.m, pleat: o.pleat, roman: o.roman, sign: o.sign };
         draftKey = 'new:' + (o.orderId || '');
         await goTo('#/x/marcel?new=1' + (o.orderId ? '&order=' + o.orderId : ''));
         h.toast(`דף ${o.num} נשמר. ממלאים את הווילון הבא`);
@@ -231,7 +249,7 @@
 
   // ---------- הדף עצמו: הדף הריק של הפנקס, ועליו מה שמולא בכחול ----------
   let bg = null;
-  const page = () => bg || (bg = new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => { bg = null; no(new Error('הדף של מרסל לא נטען. בודקים את הקליטה ומנסים שוב')); }; im.src = 'marcel-page.png?v=95'; }));
+  const page = () => bg || (bg = new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => { bg = null; no(new Error('הדף של מרסל לא נטען. בודקים את הקליטה ומנסים שוב')); }; im.src = 'marcel-page.png?v=96'; }));
   page().catch(() => {});
   function wrap(ctx, text, widths) {
     const out = [];
@@ -251,14 +269,23 @@
     // המספר באדום, באותו מקום כמו בפנקס
     ctx.fillStyle = '#B5191C'; ctx.textAlign = 'center'; ctx.direction = 'ltr'; F(60, 600);
     [...pad4(d.num)].forEach((c, i) => ctx.fillText(c, 262 + i * 41, 436));
-    ctx.direction = 'rtl'; ctx.fillStyle = BLUE;
+    // שני שינויים בדף המודפס: "פי" ליד סוג הבד, ומכפלת לסימון 7 או 5 ס"מ
+    ctx.direction = 'rtl'; ctx.textAlign = 'right';
+    const ink = (s, x, y) => { ctx.fillStyle = '#231F20'; F(40, 500); ctx.fillText(s, x, y); };
+    const clear = (x, y, w, z) => { ctx.fillStyle = '#fff'; ctx.fillRect(x, y, w, z); };
+    clear(262, 750, 98, 60); ink('פי:', 336, 795);
+    clear(330, 1030, 705, 62);
+    [[970, '7 ס״מ'], [760, '5 ס״מ']].forEach(([x, s]) => { ctx.drawImage(im, 966, 1136, 42, 42, x, 1042, 42, 42); ink(s, x - 13, 1077); });
+    ink('אחר:', 520, 1077); ctx.drawImage(im, 71, 1068, 360, 20, 71, 1068, 360, 20); clear(431, 1064, 12, 26);
+    ctx.textAlign = 'center'; ctx.fillStyle = BLUE;
     const put = (s, x1, x2, y) => { if (!s) return; let z = 40; F(z); while (z > 20 && ctx.measureText(String(s)).width > x2 - x1 - 12) F(--z); ctx.fillText(String(s), (x1 + x2) / 2, y - 10, x2 - x1); };
     put(fmtDate(d.date), 738, 1060, 468);
-    put(d.customer, 545, 978, 642); put(d.orderNo, 90, 412, 642);
-    put(d.fabricType, 71, 1040, 796);
+    put(d.customer, 545, 978, 642); ctx.direction = 'ltr'; put(nameOn(d), 90, 412, 642); ctx.direction = 'rtl';
+    put(d.fabricType, 360, 1040, 796); put(d.p, 71, 262, 796);
     put(r.w, 644, 1065, 890); put(r.h, 71, 528, 890);
-    put(d.parts, 71, 406, 984); put(d.m, 71, 1030, 1078);
+    put(d.parts, 71, 406, 984); if (!HEMS.includes(hem(d.m))) put(hemTxt(d.m), 71, 430, 1078);
     const tick = (x, y) => { ctx.strokeStyle = BLUE; ctx.lineWidth = 7; ctx.lineCap = ctx.lineJoin = 'round'; ctx.beginPath(); ctx.moveTo(x - 15, y - 2); ctx.lineTo(x - 3, y + 13); ctx.lineTo(x + 22, y - 22); ctx.stroke(); };
+    if (HEMS.includes(hem(d.m))) tick(hem(d.m) === '7' ? 985 : 775, 1061);
     if (d.split) tick(d.split === 'כן' ? 944 : 823, 967);
     const px = { 'בננה': 985, 'שטוח': 817, 'כיווץ': 641 }[d.pleat]; if (px) tick(px, 1155);
     const rx = { 'רך': 1044, 'קשיח': 915 }[d.roman]; if (rx) tick(rx, 1249);
@@ -281,9 +308,10 @@
     const r = row(d), L = [`*הזמנה מס׳ ${d.num}* · וי וילונות`];
     if (d.customer) L.push(`לקוח: ${d.customer}${r.room ? ` (${r.room})` : ''}`);
     if (d.fabricType) L.push(`סוג בד: ${d.fabricType}`);
+    if (d.p) L.push(`פי ${d.p}`);
     if (r.w || r.h) L.push(`רוחב ${r.w || '-'} · אורך ${r.h || '-'}`);
     if (d.split) L.push(d.split === 'כן' ? `לחלק${d.parts ? ` ל-${d.parts} חלקים` : ''}` : 'לא לחלק');
-    if (d.m) L.push(`מכפלת: ${d.m}`);
+    if (d.m) L.push(`מכפלת: ${hemTxt(d.m)}`);
     if (d.pleat) L.push(`קפל: ${d.pleat}`);
     if (d.roman) L.push(`רומי: ${d.roman}`);
     if (d.notes) L.push(`הערות: ${d.notes}`);

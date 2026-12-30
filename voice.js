@@ -93,7 +93,7 @@
         d.rows = v.rows.filter(r => r.h || r.w || r.room); if (!d.rows.length) d.rows = [{ half: '', h: '', w: '' }];
         const undo = await ViPad.put(d); goTo = '#/x/fadi?id=' + d.id; return undo;
       } },
-    marcelPad: { title: v => (v.base && v.base.num ? `המשך דף מס׳ ${v.base.num} למרסל` : v.rows.length > 1 ? `${v.rows.length} דפים למרסל` : 'דף למרסל'), icon: 'file', fields: [['customer', 'שם הלקוח', 'text', null, true], ['order', 'הזמנה', 'select', () => [['', 'בלי הזמנה']].concat(orderOpts())], ['date', 'תאריך', 'date', null, true], ['rows', 'מידות', 'wins', ['אורך', 'לחלק']], ['parts', 'לכמה חלקים', 'money', null, false, v => v.parts || v.rows.some(r => r.half === 'כן')], ['fabricType', 'סוג הבד', 'text'], ['m', 'מכפלת', 'text'], ['pleat', 'קפל', 'select', () => [['', 'לא נבחר']].concat(ViMarcel.pleats.map(x => [x, x]))], ['roman', 'רומי', 'select', () => [['', 'לא רומי']].concat(ViMarcel.romans.map(x => [x, x]))], ['notes', 'הערות', 'text']],
+    marcelPad: { title: v => (v.base && v.base.num ? `המשך דף מס׳ ${v.base.num} למרסל` : v.rows.length > 1 ? `${v.rows.length} דפים למרסל` : 'דף למרסל'), icon: 'file', fields: [['customer', 'שם הלקוח', 'text', null, true], ['order', 'הזמנה', 'select', () => [['', 'בלי הזמנה']].concat(orderOpts())], ['date', 'תאריך', 'date', null, true], ['rows', 'מידות', 'wins', ['אורך', 'לחלק']], ['parts', 'לכמה חלקים', 'money', null, false, v => v.parts || v.rows.some(r => r.half === 'כן')], ['fabricType', 'סוג הבד', 'text'], ['p', 'פי', 'text'], ['m', 'מכפלת (ס״מ)', 'text'], ['pleat', 'קפל', 'select', () => [['', 'לא נבחר']].concat(ViMarcel.pleats.map(x => [x, x]))], ['roman', 'רומי', 'select', () => [['', 'לא רומי']].concat(ViMarcel.romans.map(x => [x, x]))], ['notes', 'הערות', 'text']],
       hint: v => (v.rows.length > 1 ? 'כל חלון נכנס לדף משלו. אחרי האישור הדפים ייפתחו, ומשם שולחים למרסל' : 'אחרי האישור הדף ייפתח, ומשם שולחים למרסל'),
       run: async v => {
         const { base, order, rows: list, ...f } = v, wins = list.filter(r => r.h || r.w || r.room || r.half);
@@ -193,7 +193,7 @@
       if (!i && !clash) ['room', 'h', 'w', 'half'].forEach(k => { if (r[k]) first[k] = r[k]; }); else out.push(r);
     });
     a.v = { order: v.order || base.orderId || '', rows: out, base, notes: [base.notes, v.notes].filter(Boolean).join('\n') };
-    ['customer', 'date', 'fabricType', 'parts', 'm', 'pleat', 'roman'].forEach(k => { a.v[k] = v[k] || base[k] || ''; });
+    ['customer', 'date', 'fabricType', 'parts', 'p', 'm', 'pleat', 'roman'].forEach(k => { a.v[k] = v[k] || base[k] || ''; });
     return a;
   }
   function newOrder(v) {
@@ -318,7 +318,7 @@
 
   let box = null, text = '', base = '', acts = [], missed = [], live = false, rec = null, state = '', busy = false, bad = {}, goTo = '', edited = false, userStop = false, saved = '';
   const EX = ['יהל שילם 500 במזומן', 'תוסיף מסילה ליהל 3.55', 'תכין מסילות ליהל', 'קניתי מאלי בד קרפ ליהל ב-762', 'שילמתי לפאדי 2,000 בהעברה', 'לקוח חדש רותי כהן, טלפון, עיר ומחיר', 'התקנה ליהל מחר בשעה 10', 'הצעת מחיר לכהן, לוי ופרידמן מחר', 'דף לפאדי ליהל, סלון גובה 260 רוחב 320, קפל אמריקאי, שטייף 15', 'תשלח את הלו״ז של מחר לקבוצה', 'תמחק את המסילה של יהל', 'כמה יהל חייב?'];
-  const EXMAR = ['סלון רוחב 3.42 אורך 2.60', 'לחלק לשניים, קפל בננה', 'רומאי רך', 'מכפלת 10, בד פשתן', 'הערה לתפור עם רצועת חיזוק'];
+  const EXMAR = ['סלון רוחב 3.42 אורך 2.60', 'לחלק לשניים, קפל בננה', 'רומאי רך', 'פי 3, מכפלת 5, בד פשתן', 'הערה לתפור עם רצועת חיזוק'];
   const EXPAD = ['סלון גובה 260 רוחב 320 חצי כן', 'חדר שינה גובה 250 רוחב 180', 'עוד חלון אותו דבר', 'קפל אמריקאי, שטייף 15', 'פי 2.5, סיכה 8, מכפלת 10', 'כמות בד 12 מטר, פשתן'];
   const EXVIS = ['כהן, לוי ופרידמן', 'משפחת גרוס מבני ברק', 'הצעת מחיר לוייס מחר', 'תמחק את הביקור של לוי'];
   const onVisits = () => (location.hash.startsWith('#/x/visits') && window.ViVisits ? ViVisits.day() : '');
