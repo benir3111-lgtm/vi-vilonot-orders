@@ -64,7 +64,7 @@
     const list = groupsOf(o); if (!list.length) return false;
     if (i == null) { i = list.findIndex(g => !hasPage(o, g)); if (i < 0) i = 0; }
     const g = list[i]; if (!g) return false;
-    draft.rows = g.rows.map(x => ({ ...x })); if (g.fabric) draft.fabricType = g.fabric; draft.pleat = g.pleat || ''; filled = rowsKey(draft); return true;
+    draft.rows = g.rows.map(x => ({ ...x, h: less2(x.h) })); if (g.fabric) draft.fabricType = g.fabric; draft.pleat = g.pleat || ''; filled = rowsKey(draft); return true;
   }
   // הזמנות פתוחות של הלקוח שכתוב בדף
   const openOf = name => (flat(name) ? (h.rows.orders || []).filter(o => flat(custName(o.customer)) === flat(name) && !['שולם', 'לא רלוונטי'].includes(o.status)) : []);
@@ -76,17 +76,20 @@
   }
   const NUMS = /\d+(?:\.\d+){0,2}/g;
   const less2 = t => String(t || '').replace(NUMS, x => { const p = x.split('.'), v = p.length === 3 ? +(p[0] + '.' + p[1] + p[2]) : +x; if (v < 0.3) return x; return v >= 20 ? String(Math.round((v - 2) * 10) / 10) : (v - 0.02).toFixed(3).replace(/0$/, ''); });
+  // הדף הנוכחי הוא הקבוצה הזו (אותם רוחבים), והאורכים כבר אחרי ההורדה
+  const isGroup = g => g.rows.length === draft.rows.length && g.rows.every((x, i) => x.w === draft.rows[i].w);
+  const isCut = g => g.rows.every((x, i) => draft.rows[i].h === less2(x.h));
   function fromOrderHtml() {
     const d = draft; if (d.sentAt) return '';
     const o = d.orderId && orderById(d.orderId), list = o ? groupsOf(o) : [];
     const many = d.num ? [] : openOf(d.customer);
     const pick = many.length > 1 ? `<p style="margin:0 0 8px">ל${esc(d.customer.trim())} יש ${many.length} הזמנות. לאיזו הדף?</p><div class="opts" style="margin-bottom:12px">${many.map(x => { const n = groupsOf(x).reduce((a, g) => a + g.rows.length, 0); return `<button type="button" class="chip-btn ${x.id === d.orderId ? 'on' : ''}" data-fp-order="${esc(x.id)}">${esc([x.num && 'מס׳ ' + x.num, x.status, n ? (n === 1 ? 'חלון אחד' : n + ' חלונות') : 'בלי מידות'].filter(Boolean).join(' · '))}</button>`; }).join('')}</div>` : '';
     if (!list.length) return pick || (o && !d.num) ? `<section class="card set"><h3>המידות מההזמנה</h3>${pick}${o ? `<p class="muted" style="margin:0">${o.sizes ? 'לא הצלחתי לקרוא מידות של וילונות לתפירה מההזמנה, אז ממלאים כאן ביד.' : 'בהזמנה עוד לא רשומות מידות, אז ממלאים כאן ביד.'}</p>` : ''}${o && o.sizes ? `<pre class="fp-src">${esc(o.sizes)}</pre>` : ''}</section>` : '';
-    const isOn = g => g.rows.length === d.rows.length && g.rows.every((x, i) => x.w === d.rows[i].w), cur = list.find(isOn);
+    const isOn = isGroup, cur = list.find(isOn);
     const name = g => `${g.fabric || 'בלי בד'}${g.pleat ? ' ' + g.pleat : ''} · ${g.rows.length === 1 ? 'חלון אחד' : g.rows.length + ' חלונות'}`;
     return `<section class="card set"><h3>המידות מההזמנה</h3>${pick}
       ${list.length > 1 || !cur ? `<p style="margin:0 0 8px">${list.length > 1 ? 'יש כמה בדים, וכל בד בדף משלו. מה נכנס לדף הזה?' : 'לחיצה ממלאת את הדף:'}</p><div class="opts">${list.map((g, i) => `<button type="button" class="chip-btn ${isOn(g) ? 'on' : ''}" data-fp-group="${i}">${esc(name(g))}${hasPage(o, g) ? ' · כבר יש דף' : ''}</button>`).join('')}</div>` : ''}
-      ${cur ? `<p style="margin:10px 0">האורך הועתק בדיוק כמו בהזמנה. אם צריך להוריד ממנו לפני התפירה:</p><button type="button" class="btn btn--ghost btn--sm" data-fp-less>להוריד 2 ס״מ מכל האורכים</button>
+      ${cur ? `${cur.rows.every(x => !x.h) ? '' : isCut(cur) ? '<p style="margin:10px 0"><b>ירדו 2 ס״מ מכל אורך</b> שכתוב בהזמנה.</p><button type="button" class="btn btn--ghost btn--sm" data-fp-less="0">להחזיר לאורך שבהזמנה</button>' : '<p style="margin:10px 0">האורך בדף לא קצר ב-2 ס״מ מההזמנה.</p><button type="button" class="btn btn--ghost btn--sm" data-fp-less="1">האורך מההזמנה, פחות 2 ס״מ</button>'}
       ${cur.warn.map(x => `<p style="margin:10px 0 0;color:var(--c-red);font-weight:700">${esc(x)}. כדאי לבדוק</p>`).join('')}` : ''}
       <details style="margin-top:12px"><summary style="font-weight:700;cursor:pointer;padding:6px 0">מה שכתוב בהזמנה</summary><pre class="fp-src">${esc(o.sizes)}</pre></details></section>`;
   }
@@ -247,9 +250,12 @@
       if (ob) linkOrder(orderById(ob.dataset.fpOrder)); else fillFrom(orderById(draft.orderId), +gb.dataset.fpGroup);
       redraw(); return;
     }
-    if (e.target.closest('[data-fp-less]')) {
-      const d = draft, old = d.rows.map(x => x.h), auto = rowsKey(d) === filled; d.rows.forEach(x => { x.h = less2(x.h); }); if (auto) filled = rowsKey(d); redraw();
-      h.toast('ירדו 2 ס״מ מכל אורך', () => { d.rows.forEach((x, i) => { if (i < old.length) x.h = old[i]; }); if (auto) filled = rowsKey(d); redraw(); }); return;
+    const lb = e.target.closest('[data-fp-less]');
+    if (lb) {
+      const d = draft, g = groupsOf(orderById(d.orderId)).find(isGroup); if (!g) return;
+      const old = d.rows.map(x => x.h), auto = rowsKey(d) === filled, cut = lb.dataset.fpLess === '1';
+      d.rows.forEach((x, i) => { x.h = cut ? less2(g.rows[i].h) : g.rows[i].h; }); if (auto) filled = rowsKey(d); redraw();
+      h.toast(cut ? 'ירדו 2 ס״מ מכל אורך' : 'האורך חזר למה שכתוב בהזמנה', () => { d.rows.forEach((x, i) => { if (i < old.length) x.h = old[i]; }); if (auto) filled = rowsKey(d); redraw(); }); return;
     }
     const pick = e.target.closest('[data-fp-pick]');
     if (pick) {

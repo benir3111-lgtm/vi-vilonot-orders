@@ -249,7 +249,7 @@
 
   // ---------- הדף עצמו: הדף הריק של הפנקס, ועליו מה שמולא בכחול ----------
   let bg = null;
-  const page = () => bg || (bg = new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => { bg = null; no(new Error('הדף של מרסל לא נטען. בודקים את הקליטה ומנסים שוב')); }; im.src = 'marcel-page.png?v=99'; }));
+  const page = () => bg || (bg = new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => { bg = null; no(new Error('הדף של מרסל לא נטען. בודקים את הקליטה ומנסים שוב')); }; im.src = 'marcel-page.png?v=100'; }));
   page().catch(() => {});
   function wrap(ctx, text, widths) {
     const out = [];
