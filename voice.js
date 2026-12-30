@@ -191,9 +191,10 @@
       mine.slice(0, 3).forEach(o => { L.push(`${nm}: ${o.status}`); if (o.visit && new Date(o.visit) > Date.now() - 864e5) L.push(`ביקור מדידה: ${dayTxt(o.visit)} ${timeTxt(o.visit)}`); L.push(o.install ? `התקנה: ${dayTxt(o.install)} ${timeTxt(o.install)}` : 'עוד לא נקבעה התקנה'); if (v.q === 'state' && num(o.price)) L.push(`מחיר ${m$(o.price)}, נשאר ${m$(left(o))}`); });
     } else if (v.q === 'contact') L.push(nm, c.phone ? `טלפון: ${c.phone}` : 'אין טלפון רשום', [c.address, c.area].filter(Boolean).join(', ') || 'אין כתובת רשומה');
     else if (v.q === 'supplier' || v.q === 'suppliers') {
-      const list = rows('suppliers').filter(s => v.q === 'suppliers' || s.id === v.supplier).map(s => ({ s, d: ViOrder.supplierDebt(s).owe })).sort((a, b) => b.d - a.d);
-      if (v.q === 'suppliers') L.push(`לשלם לספקים: ${m$(list.reduce((a, x) => a + Math.max(0, x.d), 0))}`);
-      list.filter(x => v.q === 'supplier' || x.d).forEach(x => L.push(x.d >= 0 ? `ל${x.s.name}: ${m$(x.d)}` : `אצל ${x.s.name} יש לך יתרה של ${m$(-x.d)}`));
+      const list = rows('suppliers').filter(s => v.q === 'suppliers' || s.id === v.supplier).map(s => { const x = ViOrder.supplierDebt(s); return { s, d: x.owe, now: x.now, next: x.next }; }).sort((a, b) => b.d - a.d);
+      const split = x => `${m$(x.now)} על מה שהתקבל, ${m$(x.next)} על הזמנות חדשות`;
+      if (v.q === 'suppliers') L.push(`לשלם לספקים: ${split(list.reduce((a, x) => ({ now: a.now + x.now, next: a.next + x.next }), { now: 0, next: 0 }))}`);
+      list.filter(x => v.q === 'supplier' || x.d).forEach(x => L.push(x.d >= 0 ? `ל${x.s.name}: ${x.d ? split(x) : m$(0)}` : `אצל ${x.s.name} יש לך יתרה של ${m$(-x.d)}`));
       const miss = rows('fadi_pad').filter(p => !num(p.cost)).length;
       if (miss && list.some(x => /פאדי/.test(x.s.name))) L.push(miss === 1 ? 'יש דף אחד של המתפרה בלי מחיר, והוא לא נספר' : `יש ${miss} דפים של המתפרה בלי מחיר, והם לא נספרו`);
     } else if (v.q === 'debtors') {

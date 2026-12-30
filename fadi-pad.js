@@ -209,6 +209,7 @@
       const row = copy(d);
       if (!row.num) row.num = String(nextNum());
       if (old && old.cost != null) row.cost = old.cost;
+      if (old) row.received = old.received || '';
       await h.save(TABLE, copy(row));
       draft = row;
       return async () => {
@@ -232,7 +233,7 @@
     // המחיר נרשם במסך הכסף, אז לא דורסים אותו בשמירה של הדף
     const cur = pages().find(p => p.id === draft.id);
     if (cur && cur.cost != null) draft.cost = cur.cost;
-    if (cur) draft.readyAt = cur.readyAt || '';
+    if (cur) { draft.readyAt = cur.readyAt || ''; draft.received = cur.received || ''; }
     await h.save(TABLE, JSON.parse(JSON.stringify(draft)));
     const q = '#/x/fadi?id=' + draft.id;
     if (location.hash !== q) history.replaceState(null, '', q);

@@ -46,12 +46,23 @@
   const custOf = o => rows('customers').find(c => c.id === o.customer);
   // רחלי: סניף הצפון. היא מוכרת ומתקינה לבד, והכסף עובר דרכנו. מזוהה לפי "(רחלי)" בשם הלקוח
   const isRacheli = o => /\(\s*רחלי/.test((custOf(o) || {}).name || '');
-  function supplierDebt(s) {
+  // מה כבר קיבלנו מהספק: ההזמנה מוכנה או אחרי זה, הדף סומן "מוכן", קנייה בלי הזמנה, או שסומן ביד "התקבל"
+  const GOT = ['מוכן להתקנה', 'הותקן, מחכה לתשלום', 'שולם', 'לא רלוונטי'];
+  const gotAlone = (orderId, readyAt, isPage) => { const o = orderId && rows('orders').find(x => x.id === orderId); return Boolean(readyAt) || (o ? GOT.includes(o.status) : !isPage); };
+  function supplierItems(s) {
     const mine = (rows('suppliers').find(isFadi) || {}).id === s.id;
-    const bought = sum(rows('purchases').filter(p => p.supplier === s.id), 'amount') + (mine ? sum(fadiPages(), 'cost') : 0);
-    const paid = sum(rows('supplierPayments').filter(p => p.supplier === s.id), 'amount');
-    return { bought, paid, owe: bought - paid };
+    const nameOf = id => { const o = rows('orders').find(x => x.id === id), c = o && custOf(o); return c ? c.name : ''; };
+    return rows('purchases').filter(p => p.supplier === s.id).map(p => ({ table: 'purchases', id: p.id, amount: num(p.amount), name: nameOf(p.order) || p.what || 'קנייה', sub: p.what || '', auto: gotAlone(p.order, ''), hand: p.received === 'yes' }))
+      .concat(mine ? fadiPages().map(p => ({ table: 'fadi_pad', id: p.id, amount: num(p.cost), name: nameOf(p.orderId) || p.customer || 'בלי שם', sub: `דף ${p.num || ''}`, auto: gotAlone(p.orderId, p.readyAt, true), hand: p.received === 'yes' })) : []);
   }
+  // owe: כל החוב. now: על מה שכבר התקבל. next: על הזמנות חדשות שעוד לא התקבלו. תשלום מכסה קודם את מה שהתקבל
+  function supplierDebt(s) {
+    const items = supplierItems(s), bought = sum(items, 'amount'), got = sum(items.filter(i => i.auto || i.hand), 'amount');
+    const paid = sum(rows('supplierPayments').filter(p => p.supplier === s.id), 'amount');
+    const owe = bought - paid, now = Math.max(0, got - paid);
+    return { bought, paid, owe, now, next: Math.max(0, owe - now) };
+  }
+  const two = (now, next) => `<span class="vi-two"><span class="now"><b class="ltr">${h.esc(m$(now))}</b><small>התקבל</small></span><span><b class="ltr">${h.esc(m$(next))}</b><small>הזמנות חדשות</small></span></span>`;
   function monthStats(y, m) {
     const orders = rows('orders').filter(o => confirmed(o) && sameMonth(when(o, 'orderDate'), y, m));
     const sales = sum(orders, 'price');
@@ -94,6 +105,28 @@
   });
   document.addEventListener('focusout', e => { if (e.target.matches && e.target.matches('[data-vi-cost]')) costRefresh(); });
 
+  // ---------- סימון "התקבל" בכרטיס הספק ----------
+  function gotList(s) {
+    const list = supplierItems(s).filter(i => !i.auto && i.amount > 0); if (!list.length) return '';
+    return `<h3 style="margin-top:20px">הזמנות חדשות</h3><p class="muted" style="margin:0 0 6px">כשהזמנה עוברת ל"מוכן להתקנה" היא נחשבת לבד שהתקבלה. אפשר גם לסמן כאן.</p>
+      ${list.map(i => `<div class="vi-got"><span><b>${h.esc(i.name)}</b><small>${h.esc(i.sub && i.sub !== i.name ? i.sub + ' · ' : '')}<span class="ltr">${h.esc(m$(i.amount))}</span></small></span>
+        <button type="button" class="${i.hand ? 'on' : ''}" aria-pressed="${i.hand}" data-vi-got="${i.table}" data-id="${h.esc(i.id)}">${i.hand ? h.icon('check') : ''}התקבל</button></div>`).join('')}`;
+  }
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-vi-got]'); if (!b || b.disabled) return;
+    const t = b.dataset.viGot, get = () => rows(t).find(x => x.id === b.dataset.id), r = get(); if (!r) return;
+    const was = r.received || '', y = window.scrollY; b.disabled = true;
+    const put = async v => { await h.save(t, { ...(get() || r), received: v }); h.render(); window.scrollTo(0, y); };
+    try { await put(was === 'yes' ? '' : 'yes'); h.toast(was === 'yes' ? 'הסימון ירד' : 'סומן שהתקבל', async () => { try { await put(was); } catch (_) { h.toast('לא נשמר. בדוק את הקליטה ונסה שוב'); } }); }
+    catch (_) { b.disabled = false; h.toast('לא נשמר. בדוק את הקליטה ונסה שוב'); }
+  });
+  const oweCss = document.createElement('style');
+  oweCss.textContent = `.vi-two{display:flex;gap:14px;text-align:center}.vi-two>span{display:grid;gap:1px}.vi-two b{font-size:17px;white-space:nowrap}.vi-two small{font-size:13px;color:var(--muted);white-space:nowrap}.vi-two .now b,.vi-two .now small{color:#D11A2A}
+    .vi-owe{padding:16px;margin:0 0 10px}.vi-owe .vi-two>span{flex:1}.vi-owe .vi-two b{font-size:26px}.vi-owe .vi-two small{font-size:15px}.vi-owe p{margin:10px 0 0;font-size:15px;text-align:center}
+    .vi-got{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.vi-got>span{flex:1;min-width:0;display:grid}.vi-got b{font-size:17px;overflow-wrap:anywhere}.vi-got small{font-size:15px;color:var(--muted)}
+    .vi-got button{flex:none;display:flex;align-items:center;gap:6px;min-height:44px;padding:0 16px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font:inherit;font-size:16px;font-weight:700;cursor:pointer}.vi-got button.on{background:#15803D;border-color:#15803D;color:#fff}.vi-got button .i{width:18px;height:18px}`;
+  document.head.append(oweCss);
+
   // ---------- מסך הכסף ----------
   LazyApp.view('money', params => {
     const off = Math.min(0, parseInt(params.get('m') || '0', 10) || 0);
@@ -128,10 +161,11 @@
         <p class="muted" style="padding:0 20px;margin:0 0 10px">הסכום שנשאר לקבל דרך רחלי. החודש: ${monthR.length} הזמנות, מכירות <span class="ltr">${m$(sum(monthR, 'price'))}</span>, קניות <span class="ltr">${m$(sum(monthR, costOf))}</span>.</p>
         <div class="list">${owedR.map(owedItem).join('')}</div></section>` : ''}
 
-      <section class="section"><div class="section__head"><h2>לשלם למתפרה ולספקים · <span class="ltr">${m$(sum(sups, x => Math.max(0, x.owe)))}</span></h2><a href="#/t/supplierPayments/new">+ תשלום</a></div>
+      <section class="section"><div class="section__head"><h2>לשלם למתפרה ולספקים</h2><a href="#/t/supplierPayments/new">+ תשלום</a></div>
+        ${sups.length ? `<div class="card vi-owe">${two(sum(sups, 'now'), sum(sups, 'next'))}<p class="muted">באדום: על הזמנות שכבר קיבלת. לידו: על הזמנות שעוד לא הגיעו.</p></div>` : ''}
         <div class="list">${sups.length ? sups.map(x => `<a class="item" href="#/t/suppliers/${h.esc(x.x.id)}">
           <span class="item__main"><b>${h.esc(x.x.name)}</b><small>קנית <span class="ltr">${h.esc(m$(x.bought))}</span> · שילמת <span class="ltr">${h.esc(m$(x.paid))}</span></small></span>
-          <span class="item__end"><span class="money ltr" style="${x.owe > 0 ? 'color:var(--c-red)' : 'color:var(--c-green)'}">${h.esc(x.owe > 0 ? m$(x.owe) : x.owe < 0 ? 'זכות ' + m$(-x.owe) : 'מאוזן')}</span></span></a>`).join('') : '<div class="empty"><b>עוד אין ספקים</b>הוסף ספק כדי לעקוב אחרי מה שאתה חייב לו.</div>'}</div></section>
+          <span class="item__end">${x.owe > 0 ? two(x.now, x.next) : `<span class="money ltr" style="color:var(--c-green)">${h.esc(x.owe < 0 ? 'זכות ' + m$(-x.owe) : 'מאוזן')}</span>`}</span></a>`).join('') : '<div class="empty"><b>עוד אין ספקים</b>הוסף ספק כדי לעקוב אחרי מה שאתה חייב לו.</div>'}</div></section>
       ${fadiCosts()}
 
       <section class="section"><div class="section__head"><h2>12 החודשים האחרונים</h2></div>
@@ -304,8 +338,9 @@
       anchor.after(card(`<h3>החשבון עם ${h.esc(s.name)}</h3>
         ${line('סך כל הקניות', m$(d.bought))}
         ${line('שילמת לו', m$(d.paid))}
-        ${line(d.owe >= 0 ? 'אתה חייב לו' : 'יש לך אצלו זכות', m$(Math.abs(d.owe)), `color:var(--c-${d.owe > 0 ? 'red' : 'green'});font-size:20px`)}
-        <div class="btn-row" style="margin:12px 0 0"><a class="btn btn--primary btn--sm" href="#/t/supplierPayments/new?supplier=${encodeURIComponent(s.id)}">${h.icon('plus')}רישום תשלום</a></div>`));
+        ${d.owe > 0 ? line('לשלם על מה שהתקבל', m$(d.now), 'color:#D11A2A;font-size:20px') + line('על הזמנות חדשות, עוד לא התקבלו', m$(d.next), 'font-size:20px') + line('סך הכל', m$(d.owe))
+          : line(d.owe ? 'יש לך אצלו זכות' : 'אתה חייב לו', m$(Math.abs(d.owe)), 'color:var(--c-green);font-size:20px')}
+        <div class="btn-row" style="margin:12px 0 0"><a class="btn btn--primary btn--sm" href="#/t/supplierPayments/new?supplier=${encodeURIComponent(s.id)}">${h.icon('plus')}רישום תשלום</a></div>${gotList(s)}`));
     }
 
     // כרטיס לקוח: כמה קנה בסך הכל וכמה עוד חייב
@@ -327,7 +362,7 @@
       const wrap = document.createElement('div'); wrap.className = 'vi-extra';
       wrap.innerHTML = `<a class="card set" href="#/x/money" style="display:flex;justify-content:space-between;align-items:center;text-decoration:none;color:inherit">
           <span><small class="muted">רווח החודש</small><br><b class="ltr" style="font-size:28px;color:var(--accent)">${m$(s.profit)}</b></span>
-          <span class="muted" style="text-align:left">מכירות <span class="ltr">${m$(s.sales)}</span><br>לגבות <span class="ltr">${m$(sum(rows('orders').filter(confirmed), leftOf))}</span><br>לשלם לספקים <span class="ltr">${m$(sum(rows('suppliers'), s => Math.max(0, supplierDebt(s).owe)))}</span></span></a>
+          <span class="muted" style="text-align:left">מכירות <span class="ltr">${m$(s.sales)}</span><br>לגבות <span class="ltr">${m$(sum(rows('orders').filter(confirmed), leftOf))}</span><br>לשלם לספקים <b class="ltr" style="color:#D11A2A">${m$(sum(rows('suppliers'), s => supplierDebt(s).now))}</b><br>על הזמנות חדשות <span class="ltr">${m$(sum(rows('suppliers'), s => supplierDebt(s).next))}</span></span></a>
         ${window.ViParts ? ViParts.homeHtml() : ''}
         ${lateList.length ? `<section class="section"><div class="section__head"><h2 style="color:var(--c-red)">עברו ${LATE_DAYS} יום ועוד לא הותקנו</h2></div><div class="list">${lateList.map(o => h.itemHtml(h.table('orders'), o)).join('')}</div></section>` : ''}`;
       kpis.after(wrap);
