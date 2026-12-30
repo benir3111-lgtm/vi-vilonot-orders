@@ -72,9 +72,10 @@
   </header>
   <main id="list"><p class="empty">טוען...</p></main>
   <script src="config.js"></script>
-  <script src="install-red.js?v=100"></script>
-  <script src="route.js?v=100"></script>
-  <script src="nav.js?v=100"></script>
+  <script src="install-red.js?v=101"></script>
+  <script src="onway.js?v=101"></script>
+  <script src="route.js?v=101"></script>
+  <script src="nav.js?v=101"></script>
   <script>
   (function () {
     'use strict';
@@ -96,9 +97,9 @@
       phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 4h3l1.5 4.5-2 1.2a11 11 0 0 0 6.8 6.8l1.2-2L20 16v3a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/></svg>'
     };
 
-    function rpc(fn, body) {
+    function rpc(fn, body, keep) {
       return fetch(C.supabaseUrl.replace(/\/$/, '') + '/rest/v1/rpc/' + fn, {
-        method: 'POST', headers: { apikey: C.supabaseKey, Authorization: 'Bearer ' + C.supabaseKey, 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+        method: 'POST', keepalive: !!keep, headers: { apikey: C.supabaseKey, Authorization: 'Bearer ' + C.supabaseKey, 'Content-Type': 'application/json' }, body: JSON.stringify(body)
       }).then(function (r) { if (!r.ok) throw new Error('שגיאה ' + r.status); return r.json(); });
     }
     var timeOf = function (v) { var m = /T(\d\d:\d\d)/.exec(v || ''); return m ? m[1] : ''; };
@@ -109,7 +110,7 @@
       if (!data) return [];
       var orders = (data.orders || []).map(function (o) {
         var sizes = String(o.sizes || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
-        return { id: o.id, kind: 'order', name: o.name || 'לקוח', address: o.address, city: o.city, phone: o.phone, time: timeOf(o.install), done: o.done, notDone: o.notDone, gotPaid: o.gotPaid, gotPaidAmt: o.gotPaidAmt, gotBooked: o.gotBooked, money: o.money, task: ['התקנה' + (o.fabric && o.fabric !== 'אחר' ? ' ' + o.fabric : '')].concat(sizes).join('\n') };
+        return { id: o.id, kind: 'order', name: o.name || 'לקוח', address: o.address, city: o.city, phone: o.phone, time: timeOf(o.install), done: o.done, notDone: o.notDone, wayAt: o.wayAt, gotPaid: o.gotPaid, gotPaidAmt: o.gotPaidAmt, gotBooked: o.gotBooked, money: o.money, task: ['התקנה' + (o.fabric && o.fabric !== 'אחר' ? ' ' + o.fabric : '')].concat(sizes).join('\n') };
       });
       var list = orders.concat(data.jobs || []).sort(function (a, b) { return (a.time || '99').localeCompare(b.time || '99') || (+a.order || 0) - (+b.order || 0); });
       var V = window.ViRoute; if (!V) return list;
@@ -135,6 +136,12 @@
     function send(id, field, v) {
       saving = saving.then(function () { return rpc('installer_state', { p_token: token, p_id: id, p_field: field, p_value: v }); })
         .then(function (ok) { if (!ok) return load(); }).catch(function () { alert('לא נשמר. בדוק את האינטרנט ונסה שוב.'); return load(); });
+    }
+    // "בדרך": הקישור עצמו פותח וואטסאפ. כאן רק נשמרת השעה, והציור מחכה רגע כדי לא לבטל את הפתיחה
+    function onWay(id) {
+      var x = raw(id); if (!x) return;
+      x.wayAt = new Date().toISOString(); setTimeout(draw, 400);
+      saving = saving.then(function () { return rpc('installer_state', { p_token: token, p_id: id, p_field: 'way', p_value: 'yes' }, true); }).catch(function () {});
     }
     var saving = Promise.resolve(); // שומרים אחד אחרי השני, כדי שלחיצות מהירות יישמרו לפי הסדר
     function setState(id, field, v) {
@@ -177,6 +184,7 @@
           (j.task ? '<div class="task">' + redTask(j) + '</div>' : '') + '</div></div>' +
           '<div class="acts">' + (pl ? '<a ' + ViNav.attrs(pl) + '>' + ico.map + 'ניווט</a>' : '') +
           [j.phone, j.phone2].filter(Boolean).map(function (p) { return '<a href="tel:' + esc(String(p).replace(/[^\d+]/g, '')) + '">' + ico.phone + esc(p) + '</a>'; }).join('') + '</div>' + (pl ? ViNav.line(pl) : '') +
+          (window.ViWay ? ViWay.html(j, 'data-wid="' + esc(j.id) + '"') : '') +
           pair(j, 'done', j.done ? 'yes' : j.notDone === 'yes' ? 'no' : '', 'סיימתי', 'לא סיימתי') + cash(j) + pair(j, 'paid', j.gotPaid || '', 'שולם', 'לא שולם') + amount(j) + '</section>';
       }).join('');
       if (one) html = html.replace(/<h2>[^<]*<\/h2>/, '') + '<button class="all-btn" id="all">כל המשימות של היום</button>';
@@ -199,6 +207,7 @@
     document.getElementById('next').onclick = function () { move(1); };
     document.getElementById('list').addEventListener('click', function (e) {
       if (e.target.id === 'all') { only = ''; history.replaceState(null, '', '?t=' + encodeURIComponent(token) + '&d=' + ymd(day)); draw(); window.scrollTo(0, 0); return; }
+      var way = e.target.closest('[data-way]'); if (way) return onWay(way.dataset.wid);
       var el = e.target.closest('[data-id]');
       if (!el || el.dataset.busy) return;
       if (el.dataset.f) return setState(el.dataset.id, el.dataset.f, el.classList.contains('on') ? '' : el.dataset.v);

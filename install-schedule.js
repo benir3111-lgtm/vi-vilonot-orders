@@ -242,7 +242,7 @@
     const fromOrders = rows('orders').filter(o => o.status !== 'לא רלוונטי' && o.install && ymd(new Date(o.install)) === day).map(o => {
       const c = custOf(o);
       const sizes = String(o.sizes || '').split('\n').map(s => s.trim()).filter(Boolean);
-      return { kind: 'order', id: 'o-' + o.id, orderId: o.id, time: timeTxt(o.install), name: c.name || 'לקוח', address: c.address || '', city: c.area || '', phone: c.phone || '', task: [`התקנה${o.fabric && o.fabric !== 'אחר' ? ' ' + o.fabric : ''}`].concat(sizes).join('\n'), status: o.status, done: Boolean(o.installDone), notDone: o.notDone, gotPaid: o.gotPaid, gotPaidAmt: o.gotPaidAmt, gotBooked: o.gotBooked };
+      return { kind: 'order', id: 'o-' + o.id, orderId: o.id, time: timeTxt(o.install), name: c.name || 'לקוח', address: c.address || '', city: c.area || '', phone: c.phone || '', task: [`התקנה${o.fabric && o.fabric !== 'אחר' ? ' ' + o.fabric : ''}`].concat(sizes).join('\n'), status: o.status, done: Boolean(o.installDone), notDone: o.notDone, wayAt: o.wayAt, gotPaid: o.gotPaid, gotPaidAmt: o.gotPaidAmt, gotBooked: o.gotBooked };
     });
     return fromOrders.concat(manual).sort((a, b) => (a.time || '99').localeCompare(b.time || '99') || (a.order || 0) - (b.order || 0));
   }
@@ -469,6 +469,7 @@
           : `<button type="button" class="btn btn--ghost btn--sm" data-lz-edit="${esc(j.id)}">${h.icon('edit')}עריכה</button>
 `}
       </div>${pl ? ViNav.line(pl) : ''}
+      ${j.kind && window.ViWay ? ViWay.html(j, `data-k="${j.kind}" data-id="${esc(j.orderId || j.id)}"`) : ''}
     </section>`;
   }
 
@@ -685,6 +686,13 @@
       try { for (const f of railFams(day).filter(x => !x.job)) if (await toJobs(day, f.who, f.ord, f.id)) n++; h.toast(n === 1 ? 'משפחה אחת נכנסה להתקנות' : `${n} משפחות נכנסו להתקנות`); }
       catch (_) { h.toast('לא הכול נשמר. בדוק את הקליטה ונסה שוב'); }
       const y = window.scrollY; h.render(); window.scrollTo(0, y); return;
+    }
+    // "בדרך": הקישור פותח וואטסאפ ללקוח, וכאן נשמרת השעה
+    const way = t.closest('[data-way]');
+    if (way) {
+      const r = payRow(way); if (!r) return;
+      setTimeout(async () => { try { await h.save(way.dataset.k === 'order' ? 'orders' : JOBS, { ...payRow(way), wayAt: new Date().toISOString() }); } catch (_) { h.toast('השעה לא נשמרה. בדוק את הקליטה'); } const y = window.scrollY; h.render(); window.scrollTo(0, y); }, 300);
+      return;
     }
     const got = t.closest('[data-lz-got]');
     if (got) {
