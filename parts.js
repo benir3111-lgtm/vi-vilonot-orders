@@ -73,6 +73,70 @@
   }
   const opened = new Set();
 
+  // ---------- תמונה לכל אביזר: צילום שלך, ועד שיש כזה איור לפי השם ----------
+  const drawn = x => (window.ViPartPics ? ViPartPics.of(x.what) : '');
+  const picOf = x => same(x.photo) || drawn(x);
+  function picHtml(x) {
+    const u = picOf(x);
+    return `<label class="part__pic${u ? '' : ' is-empty'}">${u ? `<img src="${esc(u)}" alt="${esc(nameOf(x))}">` : h.icon('camera')}<input type="file" accept="image/*" data-part-photo aria-label="צילום של ${esc(nameOf(x))}"></label>
+      <div class="part__picb"><label class="chip-btn">${h.icon('camera')}${x.photo ? 'להחליף צילום' : 'צילום שלי'}<input type="file" accept="image/*" data-part-photo></label>
+      ${u ? `<button type="button" class="chip-btn" data-part-share>${h.icon('chat')}לשלוח לספק</button>` : ''}
+      ${x.photo ? '<button type="button" class="chip-btn" data-part-nophoto>להסיר</button>' : u ? '<small>איור להמחשה</small>' : ''}</div>`;
+  }
+  function loadImg(u) {
+    return new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = u; });
+  }
+  async function imgOf(x) {
+    const u = picOf(x); if (!u) return null;
+    if (!/^https?:/.test(u)) return loadImg(u);
+    const o = URL.createObjectURL(await fetch(u).then(r => { if (!r.ok) throw new Error('photo'); return r.blob(); }));
+    try { return await loadImg(o); } finally { setTimeout(() => URL.revokeObjectURL(o), 5000); }
+  }
+  // דף אחד לספק: תמונה, שם וכמות בכל שורה, כדי שיהיה ברור איזו כמות שייכת לאיזה אביזר
+  async function sheet(items) {
+    const imgs = await Promise.all(items.map(imgOf));
+    if (document.fonts) await document.fonts.ready;
+    const W = 1080, R = 270, top = 150, foot = 90, c = document.createElement('canvas'), g = c.getContext('2d');
+    c.width = W; c.height = top + R * items.length + foot;
+    const font = (w, n) => { g.font = `${w} ${n}px ${getComputedStyle(document.body).fontFamily}`; };
+    const fit = (t, w, n, max) => { font(w, n); while (n > 30 && g.measureText(t).width > max) font(w, n -= 2); g.fillText(t, W - 330, g._y); };
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, c.height);
+    g.direction = 'rtl'; g.textAlign = 'right'; g.textBaseline = 'middle';
+    g.fillStyle = '#1c1c1c'; g.fillRect(0, 0, W, 120); g.fillStyle = '#fff'; font(800, 50); g.fillText('הזמנת אביזרים · וי וילונות', W - 40, 62);
+    items.forEach((x, i) => {
+      const y = top + R * i, im = imgs[i], S = 230, bx = W - 40 - S;
+      if (im) { const k = Math.min(S / im.width, S / im.height), w = im.width * k, ht = im.height * k; g.drawImage(im, bx + (S - w) / 2, y + (S - ht) / 2, w, ht); }
+      g.strokeStyle = '#d8d3ca'; g.lineWidth = 3; g.strokeRect(bx, y, S, S);
+      if (!im) { g.fillStyle = '#8a8378'; font(600, 28); g.textAlign = 'center'; g.fillText('אין תמונה', bx + S / 2, y + S / 2); g.textAlign = 'right'; }
+      const q = num(x.qty);
+      g.fillStyle = '#1c1c1c'; g._y = y + (q ? 75 : S / 2 - (im && !x.photo ? 18 : 0)); fit(nameOf(x), 800, 56, 700);
+      if (q) { g.fillStyle = '#D11A2A'; g._y = y + 145; fit(`כמות: ${q}`, 800, 52, 700); }
+      if (im && !x.photo) { g.fillStyle = '#6f695f'; font(500, 28); g.fillText('איור להמחשה', W - 330, y + (q ? 202 : S / 2 + 40)); }
+    });
+    g.fillStyle = '#6f695f'; font(600, 30); g.fillText('תודה, וי וילונות', W - 40, c.height - 48);
+    const b = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.9));
+    return new File([b], 'vi-accessories.jpg', { type: 'image/jpeg' });
+  }
+  const made = {};
+  async function sendPic(items, text, phone) {
+    const key = JSON.stringify(items.map(x => [x.id, x.what, x.qty, x.photo]));
+    let file = made.key === key && made.file;
+    if (!file) {
+      h.toast('מכין את התמונה...');
+      try { file = await sheet(items); } catch (_) { h.toast('התמונה לא נטענה. בדוק את הקליטה ונסה שוב'); return; }
+      made.key = key; made.file = file;
+    }
+    if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], text }); }
+      catch (e) { if (e && e.name !== 'AbortError') h.toast('התמונה מוכנה. לחץ שוב כדי לשלוח'); }
+      return;
+    }
+    const a = document.createElement('a'), u = URL.createObjectURL(file);
+    a.href = u; a.download = file.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+    window.open(`https://wa.me/${waNum(phone)}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+    h.toast('התמונה ירדה. גרור אותה לשיחה שנפתחה בוואטסאפ');
+  }
+
   // ---------- ההזמנה לכל חברה ----------
   function groups() {
     const g = {};
@@ -83,18 +147,20 @@
   const message = g => ['שלום, כאן וי וילונות.', 'אשמח להזמין:', ...g.items.map(x => `• ${nameOf(x)}: ${num(x.qty)}`), '', 'תודה!'].join('\n');
   function ordersHtml() {
     return groups().map(g => {
-      if (!g.firm) return `<div class="po"><b>צריך לכתוב מאיזו חברה</b><p class="muted">${g.items.map(x => esc(nameOf(x))).join(', ')}</p></div>`;
+      const send = `<button type="button" class="btn btn--primary" data-po-pic>${h.icon('chat')}שליחת הזמנה עם תמונות</button>`;
+      if (!g.firm) return `<div class="po" data-po=""><h4>הזמנה בלי שם חברה</h4>${g.items.map(x => `<div class="po__line"><span>${esc(nameOf(x))} × ${num(x.qty)}</span></div>`).join('')}${send}<p class="muted">כדי לרשום את ההזמנה בקניות, כותבים ליד האביזר מאיזו חברה.</p></div>`;
       const s = supplierOf(g.firm), phone = (s && s.phone) || '';
       return `<div class="po" data-po="${esc(g.firm)}"><h4>להזמין מ${esc(g.firm)}<span class="ltr">${esc(m$(g.total))}</span></h4>
         ${g.items.map(x => `<div class="po__line"><span>${esc(nameOf(x))} × ${num(x.qty)}</span><span class="ltr">${num(x.price) ? esc(m$(num(x.qty) * num(x.price))) : 'חסר מחיר'}</span></div>`).join('')}
         <label class="po__ph"><span>הטלפון של ${esc(g.firm)}</span><input type="tel" inputmode="tel" dir="ltr" data-po-phone value="${esc(phone)}" placeholder="05X-XXXXXXX"></label>
-        <button type="button" class="btn btn--primary" data-po-send>${h.icon('chat')}שליחת הזמנה בוואטסאפ</button>
+        ${send}<button type="button" class="btn btn--ghost" data-po-send>${h.icon('chat')}רק הודעה בכתב</button>
         <button type="button" class="btn btn--ghost" data-po-done>${h.icon('check')}הוזמן, לרשום בקניות</button></div>`;
     }).join('');
   }
   function drawOrders() {
     const el = document.querySelector('[data-part-orders]'); if (el) el.innerHTML = ordersHtml();
     document.querySelectorAll('[data-part-info]').forEach(b => { const x = partOf(b); if (x) b.innerHTML = infoHtml(x); });
+    document.querySelectorAll('[data-part-pic]').forEach(b => { const x = partOf(b), k = x && picOf(x) + nameOf(x); if (x && b._k !== k) { b._k = k; b.innerHTML = picHtml(x); } });
   }
   // התראה במסך הבית
   function homeHtml() {
@@ -114,6 +180,11 @@
         .part__q{grid-column:span 2}.part__qty{display:grid;grid-template-columns:40px minmax(0,1fr) 40px;gap:4px}.part__qty input{text-align:center;padding:6px 2px}
         .part__qty button{border:1.5px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;font-size:22px;color:var(--text);cursor:pointer}
         .part__info{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:15px}.part__info:empty{display:none}.part__info .bad{color:var(--c-red,#dc2626)}.part__info .chip-btn{min-height:42px;font-size:15px}
+        .part__top{grid-column:1/-1;display:flex;gap:12px;align-items:center}.part__top>div{display:contents}
+        .part .part__pic{flex:none;width:84px;height:84px;border:1.5px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;display:grid;place-items:center;cursor:pointer;color:var(--muted)}
+        .part__pic.is-empty{border-style:dashed}.part__pic img{width:100%;height:100%;object-fit:cover;display:block}.part__pic svg{width:28px;height:28px}
+        .part__top>div>.part__picb{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:6px;align-items:center}.part__picb .chip-btn{min-height:42px;font-size:15px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}
+        .part__picb svg{width:18px;height:18px}.part__picb small{font-size:14px;color:var(--muted)}.part .part__top input[type=file]{position:absolute;width:1px;height:1px;min-height:0;padding:0;border:0;opacity:0}
         .part details{grid-column:1/-1}.part summary{font-weight:700;cursor:pointer;padding:8px 0;font-size:16px}.part__set{display:grid;grid-template-columns:1fr 1fr;gap:8px}
         .po{background:var(--surface-2,#F4F2EE);border-radius:14px;padding:14px;margin:12px 0 0}.po p{margin:4px 0 0}
         .po h4{display:flex;justify-content:space-between;gap:10px;margin:0 0 8px;font-size:17px}
@@ -121,6 +192,7 @@
         .po__ph{display:block;margin:10px 0}.po .btn{width:100%;margin:0 0 8px}
       </style><section class="card set parts">
       ${ps.length ? ps.map(x => `<div class="part" data-part="${esc(x.id)}">
+        <div class="part__top"><div data-part-pic>${picHtml(x)}</div></div>
         <label><span>אביזר</span><input data-p="what" value="${esc(x.what || '')}" placeholder="גלגלים"></label>
         <label><span>מאיזו חברה</span><input data-p="firm" list="part-firms" value="${esc(x.firm || '')}" placeholder="שם החברה"></label>
         <button type="button" class="rail__rm" data-part-rm aria-label="מחיקת האביזר">×</button>
@@ -163,6 +235,15 @@
     if (!on()) return;
     const el = e.target.closest('[data-part] [data-p]');
     if (el) { const x = partOf(el); if (x) { if (el.dataset.p !== 'stock') edit(x, patchOf(x, el.dataset.p, el.value.trim())); save(x.id); } return; }
+    const file = e.target.closest('[data-part-photo]');
+    if (file) {
+      const x = partOf(file), f = file.files[0]; file.value = '';
+      if (!x || !f) return;
+      h.toast('מעלה את הצילום...');
+      let u; try { u = await h.upload(f); } catch (_) { h.toast('הצילום לא עלה. בדוק את הקליטה ונסה שוב'); return; }
+      const now = find(x.id); if (!now) return;
+      edit(now, { photo: u }); drawOrders(); await save(x.id); h.toast(`הצילום של ${nameOf(now)} נשמר`); return;
+    }
     const ph = e.target.closest('[data-po-phone]');
     if (ph) { try { await supplierFor(ph.closest('[data-po]').dataset.po, { phone: ph.value.trim() }); h.toast('הטלפון נשמר'); } catch (_) { h.toast('הטלפון לא נשמר. בדוק את הקליטה ונסה שוב'); } }
   });
@@ -174,6 +255,16 @@
       const x = partOf(step); if (!x) return;
       const n = Math.max(0, num(x.qty) + +step.dataset.partStep), v = n ? String(n) : '';
       step.parentElement.querySelector('input').value = v; edit(x, { qty: v }); drawOrders(); save(x.id); return;
+    }
+    const share = t.closest('[data-part-share]');
+    if (share) {
+      const x = partOf(share), s = x && supplierOf(x.firm); if (!x) return;
+      sendPic([x], num(x.qty) ? message({ items: [x] }) : `שלום, כאן וי וילונות.\nמדובר באביזר הזה: ${nameOf(x)}`, (s && same(x.firm) && s.phone) || ''); return;
+    }
+    if (t.closest('[data-part-nophoto]')) {
+      const x = partOf(t), old = x && x.photo; if (!x) return;
+      edit(x, { photo: '' }); save(x.id); drawOrders();
+      h.toast('הצילום הוסר', () => { const y = find(x.id); if (y) { edit(y, { photo: old }); save(y.id); drawOrders(); } }); return;
     }
     const came = t.closest('[data-part-came]');
     if (came) {
@@ -196,6 +287,7 @@
     }
     const po = t.closest('[data-po]'), g = po && groups().find(x => x.firm === po.dataset.po);
     if (!g) return;
+    if (t.closest('[data-po-pic]')) { const tel = po.querySelector('[data-po-phone]'); sendPic(g.items, message(g), tel ? tel.value : ''); return; }
     if (t.closest('[data-po-send]')) {
       window.open(`https://wa.me/${waNum(po.querySelector('[data-po-phone]').value)}?text=${encodeURIComponent(message(g))}`, '_blank', 'noopener'); return;
     }
@@ -220,7 +312,7 @@
   });
 
   window.ViParts = {
-    groups, message, plan, homeHtml,
+    groups, message, plan, homeHtml, sheet,
     // לפני שמסילה מוכנה נמחקת: מה שנוצל בה נשאר מחוץ למלאי
     freeze: () => list().filter(x => tracked(x) && auto(x)).forEach(x => { edit(x, freeze(x)); save(x.id); })
   };
