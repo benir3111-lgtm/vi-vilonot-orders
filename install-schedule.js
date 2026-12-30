@@ -225,9 +225,9 @@
   function dayLabel(d, short) {
     const diff = Math.round((startOfDay(d) - startOfDay(new Date())) / 86400000);
     const date = `${d.getDate()}.${d.getMonth() + 1}`;
-    if (short) return diff === 0 ? 'היום' : diff === 1 ? 'מחר' : `${DAYS[d.getDay()].replace('יום ', '')} ${date}`;
+    if (short) return diff === 0 ? 'היום' : diff === 1 ? 'מחר' : diff === -1 ? 'אתמול' : `${DAYS[d.getDay()].replace('יום ', '')} ${date}`;
     const name = `יום ${DAYS[d.getDay()]} ${date}`;
-    return diff === 0 ? `היום · ${name}` : diff === 1 ? `מחר · ${name}` : name;
+    return diff === 0 ? `היום · ${name}` : diff === 1 ? `מחר · ${name}` : diff === -1 ? `אתמול · ${name}` : name;
   }
 
   // כל המשימות של יום: משימות שמילאת + התקנות מההזמנות שנקבעו לאותו יום
@@ -267,6 +267,10 @@
     const waiting = rows('orders').filter(o => !(window.ViOrder && ViOrder.isRacheli(o)) && ['בתפירה', 'מוכן להתקנה'].includes(o.status) && !(o.install && new Date(o.install) >= today));
     const later = []; // ימים קרובים אחרי השבוע המוצג, שיש בהם משימות
     for (let i = 7; i < 60; i++) { const d = new Date(today); d.setDate(d.getDate() + i); const n = jobsOf(ymd(d)).length; if (n) later.push({ d, n }); }
+
+    const back = []; // ימים שעברו ויש בהם משימות, מהחדש לישן
+    for (let i = 1; i <= 60; i++) { const d = new Date(today); d.setDate(d.getDate() - i); const l = baseJobs(ymd(d)); if (l.length) back.push({ d, n: l.length, ok: l.filter(j => j.done).length, open: l.filter(j => !j.done).map(j => famKey(j.name) || j.name) }); }
+    const prev = new Date(today); do prev.setDate(prev.getDate() - 1); while (prev.getDay() === 6); // יום העבודה הקודם, תמיד ראשון בשורה
 
     return `${h.top('לו״ז למתקין', dayLabel(dayD) + (hebDate(dayD) ? ' · ' + hebDate(dayD) : ''))}
       <style>
@@ -326,13 +330,13 @@
       </style>
       <div class="lz">
         <div class="lz-days" role="tablist">
-          ${next.map(d => { const k = ymd(d), n = jobsOf(k).length; return `<a href="#/x/install?d=${k}" class="${k === day ? 'on' : ''}">${esc(dayLabel(d, true))}<i>${n ? n + ' משימות' : '—'}</i></a>`; }).join('')}
+          ${[prev, ...next].map(d => { const k = ymd(d), n = jobsOf(k).length; return `<a href="#/x/install?d=${k}" class="${k === day ? 'on' : ''}">${esc(dayLabel(d, true))}<i>${n ? n + ' משימות' : '—'}</i></a>`; }).join('')}
           <label>תאריך אחר<input type="date" data-lz-pick value="${esc(day)}" aria-label="בחירת תאריך אחר"></label>
         </div>
 
         ${railsCard(day, list)}
 
-        ${window.ViRoute && list.length > 1 ? ViRoute.card(day) : ''}
+        ${window.ViRoute && list.length > 1 && day >= ymd(today) ? ViRoute.card(day) : ''}
 
         ${list.length ? list.map((j, i) => editing === j.id && j.kind === 'job' ? formCard(j, day) : jobCard(j, i, colorOf)).join('') : `<div class="empty" style="margin:16px 0"><b>אין עדיין משימות ל${esc(dayLabel(dayD, true) === 'היום' ? 'היום' : 'יום הזה')}</b>מוסיפים משימה, וגם התקנות מההזמנות של היום הזה מופיעות כאן לבד.</div>`}
 
@@ -353,6 +357,8 @@
         </section>` : ''}
 
         ${later.length ? `<section class="section" style="margin-inline:-16px"><div class="section__head"><h2>בהמשך</h2></div><div class="list">${later.map(x => `<a class="item" href="#/x/install?d=${ymd(x.d)}"><span class="item__main"><b>${esc(dayLabel(x.d))}</b><small>${esc(hebDate(x.d))}</small></span><span class="item__end"><small>${x.n} משימות</small></span></a>`).join('')}</div></section>` : ''}
+
+        ${back.length ? `<section class="section" style="margin-inline:-16px"><div class="section__head"><h2>ימים קודמים</h2></div><div class="list">${back.map(x => `<a class="item" href="#/x/install?d=${ymd(x.d)}"><span class="item__main"><b>${esc(dayLabel(x.d))}</b><small>${x.open.length ? `לא סומן שבוצע: ${esc(x.open.join(', '))}` : 'הכול בוצע'}</small></span><span class="item__end"><small style="font-weight:700;color:var(--c-${x.open.length ? 'red' : 'green'})">${x.ok} מתוך ${x.n} בוצעו</small></span></a>`).join('')}</div></section>` : ''}
 
         ${waiting.length ? `<section class="section" style="margin-inline:-16px"><div class="section__head"><h2>הזמנות שמחכות לתאריך התקנה</h2></div>
           <div class="list">${waiting.map(o => { const c = custOf(o); return `<a class="item" href="#/t/orders/${esc(o.id)}/edit">
