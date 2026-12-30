@@ -245,7 +245,7 @@
   .vx-btn .i{width:28px;height:28px}
   body:has(#app .nav) .vx-btn{display:grid}
   body:has(.wa-compose-wrap) .vx-btn,body.vx-on .vx-btn{display:none}
-  @media(min-width:900px){.vx-btn{bottom:28px;right:auto;left:32px}body:has(.fab) .vx-btn{bottom:100px}}
+  @media(min-width:700px){.vx-btn{right:calc(50% - 304px)}}
   .vx{position:fixed;inset:0;z-index:800;display:flex;align-items:flex-end;justify-content:center;background:rgb(10 10 12 / .55)}
   .vx-box{width:100%;max-width:560px;max-height:92dvh;overflow:auto;overscroll-behavior:contain;background:var(--bg,#fff);color:var(--text);border-radius:24px 24px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));display:grid;gap:14px}
   @media(min-width:900px){.vx{align-items:center}.vx-box{border-radius:24px}}

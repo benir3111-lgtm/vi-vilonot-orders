@@ -381,23 +381,6 @@ h1, h2, h3 { font-family: var(--font-head); font-weight: var(--head-weight); lin
 .demo-note { margin-top: 14px; padding: 10px 14px; border-radius: var(--radius); font-size: 13.5px; background: color-mix(in srgb, var(--c-yellow) 16%, transparent); }
 
 /* ---------- מחשב: ניווט בצד ---------- */
-@media (min-width: 960px) {
-  .app { max-width: 1060px; padding: 0 32px 60px; margin-right: 260px; margin-left: auto; }
-  .nav, [data-theme="bold-dark"] .nav, [data-theme="soft-air"] .nav, [data-theme="photo-immersive"] .nav {
-    top: 16px; bottom: 16px; right: 16px; left: auto; width: 220px; max-width: none; margin: 0;
-    flex-direction: column; justify-content: flex-start; padding: 16px 12px; border: 1px solid var(--line); border-radius: var(--radius-lg);
-  }
-  .nav a, [data-theme="bold-dark"] .nav a, [data-theme="soft-air"] .nav a, [data-theme="photo-immersive"] .nav a { display: flex; grid-template-columns: none; place-content: initial; align-items: center; gap: 12px; height: 48px; padding: 0 14px; font-size: 15px; border-radius: 14px; }
-  .nav a span, [data-theme="bold-dark"] .nav a span, [data-theme="soft-air"] .nav a span, [data-theme="photo-immersive"] .nav a span { display: inline; }
-  .fab { bottom: 28px !important; left: 32px; }
-  .kpis { grid-template-columns: repeat(4, 1fr); }
-  .kpi:first-child { grid-column: auto; }
-  .list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .col { width: 300px; }
-  .savebar { right: 260px; }
-  .toast { bottom: 28px; }
-  .cover { margin: 0; border-radius: var(--radius-lg); }
-}
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 /* גלריית תמונות בכרטיס: מתחת לכותרת, ברוחב מלא */
@@ -411,3 +394,15 @@ h1, h2, h3 { font-family: var(--font-head); font-weight: var(--head-weight); lin
 .nav--many:has(a:nth-child(10)) a { font-size: 10.5px; letter-spacing: -.2px; }
 /* כותרות באדום בהזמנה, שיהיה ברור (בקשת בני) */
 [data-form="orders"] .f > :is(label, span:not(.err)) { color: #D11A2A; font-size: 17px; font-weight: 800; }
+/* במחשב המערכת נראית בדיוק כמו בטלפון: טור אחד באמצע והבועות למטה (בקשת בני) */
+@media (min-width: 700px) {
+  .nav { padding-inline: calc(50% - 360px) !important; }
+  .nav--many:has(a:nth-child(10)) a { font-size: 13px; letter-spacing: 0; padding-inline: 4px; }
+  .fab { left: calc(50% - 302px); }
+  .savebar { padding-inline: calc(50% - 304px); }
+  /* בעכבר אין החלקה לצד: הכפתורים יורדים שורה, ובלוח יש פס גלילה */
+  .quick, .chips, .lz-days, .vs-days { flex-wrap: wrap !important; }
+  .board { scrollbar-width: thin; }
+  .board::-webkit-scrollbar { display: block; height: 10px; }
+  .board::-webkit-scrollbar-thumb { border-radius: 99px; background: var(--muted); }
+}
