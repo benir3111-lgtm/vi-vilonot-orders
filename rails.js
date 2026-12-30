@@ -72,7 +72,7 @@
   function windows(sizes, fabric) {
     const F = fabric || '', secs = [];
     const open = room => { const s = { room, blind: /רומאי/.test(F), skip: NOSEW.test(F), wins: [], split: '', parts: '', pleat: '', roman: '', fabric: '', qty: '', notes: [], tail: {} }; secs.push(s); return s; };
-    let sec = open(''), last = null, pend = [];
+    let sec = open(''), last = null, pend = [], every = '';
     const heights = hs => { const to = pend.length ? pend : last ? [last] : []; to.forEach(w => { w.hs.push(...hs); }); pend = []; };
     for (let line of text(sizes).split('\n')) {
       line = line.trim(); if (!line) { pend = []; continue; }
@@ -84,7 +84,7 @@
       const pl = /(?:קפל\s*|ק\.\s*)(בננה|שטוח|כיווץ)/.exec(line) || /(?:^|\s)(בננה|כיווץ)(?=\s|$)/.exec(line); if (pl) set('pleat', pl[1]);
       if (/רומאי|רומי/.test(line)) { const s = /(?:^|\s)(רך|קשיח)(?=\s|$|[.,])/.exec(line); if (s) set('roman', s[1]); }
       const fab = [...line.matchAll(/(?:ואגס|ארנה|אמרלד|לרנקה|מוניקה)\s*\d{0,2}(?![.,\d])|(?:^|[^א-ת])(?:קרפ|פשתן)(?![א-ת])/g)].map(m => m[0].replace(/^[^א-ת]+/, '').replace(/([א-ת])\s*(\d)/, '$1 $2').trim());
-      if (fab.length && !/\?/.test(line)) { const g = /(?:ב?גוון)\s+([א-ת]+(?:\s+(?:כהה|בהיר|טבעי))?)/.exec(line); set('fabric', fab.join(', ') + (g ? ' גוון ' + g[1] : '')); }
+      if (fab.length && !/\?/.test(line)) { const g = /(?:ב?גוון)\s+([א-ת]+(?:\s+(?:כהה|בהיר|טבעי))?)/.exec(line); set('fabric', fab.join(', ') + (g ? ' גוון ' + g[1] : '')); if (/לכל ה?(?:חדרים|חלונות|וילונות)/.test(line)) every = sec.fabric; }
       const dv = /(?:^|\s)(לא\s+)?(?:לחלק|מחולק|חלוקה|מתחלק)(?![א-ת])(.*)$/.exec(line), one = /חלק\s*(?:אחד|1)(?!\d)/.test(line);
       let note = '', own = {}; const cut = (k, v) => { own[k] = v; };
       if (dv && dv[1]) cut('split', 'לא');
@@ -124,6 +124,7 @@
     // מה שנכתב פעם אחת, בסוף הכל, שייך לכל החלונות
     const all = {}, end = secs[secs.length - 1];
     ['split', 'parts', 'pleat', 'fabric'].forEach(k => { if (end && end[k] && end.tail[k] && !end.blind && !secs.some(s => s !== end && s[k])) all[k] = end[k]; });
+    if (every && !all.fabric) all.fabric = every; // "לכל החדרים קרפ"
     return secs.filter(s => !s.skip).flatMap(s => s.wins.map(w => {
       const g = k => (w.own && /split|parts/.test(k) ? w.own[k] || '' : s[k] || all[k] || ''), base = F && F !== 'אחר' ? F : '', fb = g('fabric');
       return { room: s.room, w: w.ws.map(show).join(' / '), h: w.hs.map(show).join(' / '), split: g('split'), parts: g('split') === 'כן' ? g('parts') : '', pleat: s.blind ? '' : g('pleat'), roman: s.roman, blind: s.blind,

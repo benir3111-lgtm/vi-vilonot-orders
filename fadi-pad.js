@@ -40,6 +40,57 @@
     return { id: uuid(), num: '', customer: o ? custName(o.customer) : '', date: today(), extra: '', pleat: '', steif: '', rows: [{ half: '', h: '', w: '' }], p: '', s: '', m: '', qty: '', fabricType: o && o.fabric && o.fabric !== 'אחר' ? o.fabric : '', orderId: orderId || '', sentAt: '' };
   }
 
+  // ---------- המידות מגיעות לבד מההזמנה (או מהצעת המחיר). כל בד נכנס לדף משלו ----------
+  let filled = ''; // מה שמולא לבד: אם לא נגעו בו, מותר להחליף אותו
+  const orderById = id => (h.rows.orders || []).find(o => o.id === id);
+  const flat = s => String(s || '').replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069()]/g, ' ').trim().replace(/\s+/g, ' ');
+  function groupsOf(o) {
+    const out = [];
+    (o && window.ViRails ? ViRails.windows(o.sizes, o.fabric) : []).forEach(w => {
+      let g = out.find(x => x.fabric === w.fabricType && x.pleat === w.pleat && x.rows.length < MAX_ROWS);
+      if (!g) out.push(g = { fabric: w.fabricType, pleat: w.pleat, rows: [], warn: [] }); // כמה אורכים נכתבים עם רווח, כמו שכותבים לפאדי
+      const room = [w.blind && 'רומאי', w.room].filter(Boolean).join(' ');
+      g.rows.push({ room, h: w.h.replace(/ \/ /g, ' '), w: w.w.replace(/ \/ /g, ' '), half: w.split });
+      const note = [w.check, w.notes].filter(Boolean).join('. '); if (note) g.warn.push(`${room || 'רוחב ' + w.w}: ${note}`);
+    });
+    return out;
+  }
+  const n1 = v => parseFloat(String(v || '').trim()) || 0;
+  // לאיזה בד כבר יש דף: כל הרוחבים שלו כבר כתובים בדפים של ההזמנה
+  const hasPage = (o, g) => { const have = pages().filter(p => p.orderId === o.id && p.id !== (draft || {}).id).flatMap(p => (p.rows || []).map(x => n1(x.w))).map(x => (x > 20 ? x / 100 : x)); return g.rows.every(x => have.some(v => Math.abs(v - n1(x.w)) < 0.061)); };
+  const rowsKey = d => JSON.stringify(d.rows);
+  const untouched = d => !d.rows.some(x => x.h || x.w || x.room || x.half) || rowsKey(d) === filled;
+  function fillFrom(o, i) {
+    const list = groupsOf(o); if (!list.length) return false;
+    if (i == null) { i = list.findIndex(g => !hasPage(o, g)); if (i < 0) i = 0; }
+    const g = list[i]; if (!g) return false;
+    draft.rows = g.rows.map(x => ({ ...x })); if (g.fabric) draft.fabricType = g.fabric; draft.pleat = g.pleat || ''; filled = rowsKey(draft); return true;
+  }
+  // הזמנות פתוחות של הלקוח שכתוב בדף
+  const openOf = name => (flat(name) ? (h.rows.orders || []).filter(o => flat(custName(o.customer)) === flat(name) && !['שולם', 'לא רלוונטי'].includes(o.status)) : []);
+  function linkOrder(o) {
+    draft.orderId = o ? o.id : '';
+    if (!untouched(draft)) return;
+    draft.rows = [{ half: '', h: '', w: '' }]; filled = '';
+    if (o) { if (!fillFrom(o) && o.fabric && o.fabric !== 'אחר' && !draft.fabricType) draft.fabricType = o.fabric; }
+  }
+  const NUMS = /\d+(?:\.\d+){0,2}/g;
+  const less2 = t => String(t || '').replace(NUMS, x => { const p = x.split('.'), v = p.length === 3 ? +(p[0] + '.' + p[1] + p[2]) : +x; if (v < 0.3) return x; return v >= 20 ? String(Math.round((v - 2) * 10) / 10) : (v - 0.02).toFixed(3).replace(/0$/, ''); });
+  function fromOrderHtml() {
+    const d = draft; if (d.sentAt) return '';
+    const o = d.orderId && orderById(d.orderId), list = o ? groupsOf(o) : [];
+    const many = d.num ? [] : openOf(d.customer);
+    const pick = many.length > 1 ? `<p style="margin:0 0 8px">ל${esc(d.customer.trim())} יש ${many.length} הזמנות. לאיזו הדף?</p><div class="opts" style="margin-bottom:12px">${many.map(x => { const n = groupsOf(x).reduce((a, g) => a + g.rows.length, 0); return `<button type="button" class="chip-btn ${x.id === d.orderId ? 'on' : ''}" data-fp-order="${esc(x.id)}">${esc([x.num && 'מס׳ ' + x.num, x.status, n ? (n === 1 ? 'חלון אחד' : n + ' חלונות') : 'בלי מידות'].filter(Boolean).join(' · '))}</button>`; }).join('')}</div>` : '';
+    if (!list.length) return pick || (o && !d.num) ? `<section class="card set"><h3>המידות מההזמנה</h3>${pick}${o ? `<p class="muted" style="margin:0">${o.sizes ? 'לא הצלחתי לקרוא מידות של וילונות לתפירה מההזמנה, אז ממלאים כאן ביד.' : 'בהזמנה עוד לא רשומות מידות, אז ממלאים כאן ביד.'}</p>` : ''}${o && o.sizes ? `<pre class="fp-src">${esc(o.sizes)}</pre>` : ''}</section>` : '';
+    const isOn = g => g.rows.length === d.rows.length && g.rows.every((x, i) => x.w === d.rows[i].w), cur = list.find(isOn);
+    const name = g => `${g.fabric || 'בלי בד'}${g.pleat ? ' ' + g.pleat : ''} · ${g.rows.length === 1 ? 'חלון אחד' : g.rows.length + ' חלונות'}`;
+    return `<section class="card set"><h3>המידות מההזמנה</h3>${pick}
+      ${list.length > 1 || !cur ? `<p style="margin:0 0 8px">${list.length > 1 ? 'יש כמה בדים, וכל בד בדף משלו. מה נכנס לדף הזה?' : 'לחיצה ממלאת את הדף:'}</p><div class="opts">${list.map((g, i) => `<button type="button" class="chip-btn ${isOn(g) ? 'on' : ''}" data-fp-group="${i}">${esc(name(g))}${hasPage(o, g) ? ' · כבר יש דף' : ''}</button>`).join('')}</div>` : ''}
+      ${cur ? `<p style="margin:10px 0">האורך הועתק בדיוק כמו בהזמנה. אם צריך להוריד ממנו לפני התפירה:</p><button type="button" class="btn btn--ghost btn--sm" data-fp-less>להוריד 2 ס״מ מכל האורכים</button>
+      ${cur.warn.map(x => `<p style="margin:10px 0 0;color:var(--c-red);font-weight:700">${esc(x)}. כדאי לבדוק</p>`).join('')}` : ''}
+      <details style="margin-top:12px"><summary style="font-weight:700;cursor:pointer;padding:6px 0">מה שכתוב בהזמנה</summary><pre class="fp-src">${esc(o.sizes)}</pre></details></section>`;
+  }
+
   // ---------- המסכים ----------
   const fadiView = params => {
     const id = params.get('id'), isNew = params.has('new');
@@ -48,7 +99,8 @@
     if (!draft || (id ? draft.id !== id : draftKey !== key)) {
       const saved = id && pages().find(p => p.id === id);
       draft = saved ? JSON.parse(JSON.stringify(saved)) : blank(params.get('order'));
-      draftKey = key;
+      draftKey = key; filled = '';
+      if (!saved && draft.orderId) linkOrder(orderById(draft.orderId));
       if (!draft.rows || !draft.rows.length) draft.rows = [{ half: '', h: '', w: '' }];
       if (draft.pleat === 'גלי') draft.pleat = 'בננה';
     }
@@ -77,7 +129,7 @@
   }
 
   const chip = (group, v, label, on, extra) => `<button type="button" class="chip-btn ${on ? 'on' : ''}" data-fp-pick="${group}" data-v="${esc(v)}" ${extra || ''}>${label}</button>`;
-  const num = (key, val, ph, idx) => `<input inputmode="decimal" class="fp-in" data-fp="${key}"${idx != null ? ` data-i="${idx}"` : ''} value="${esc(val || '')}" placeholder="${ph || ''}" aria-label="${ph || key}">`;
+  const num = (key, val, ph, idx) => `<input inputmode="decimal" class="fp-in ${String(val || '').length > 7 ? 'long' : ''}" data-fp="${key}"${idx != null ? ` data-i="${idx}"` : ''} value="${esc(val || '')}" placeholder="${ph || ''}" aria-label="${ph || key}">`;
 
   function formView() {
     const d = draft, f = fadi();
@@ -94,15 +146,16 @@
         .fp .opts{display:flex;gap:8px;flex-wrap:wrap}
         .fp .pleat{flex:1;flex-direction:column;height:auto;padding:10px 6px;gap:4px;border-radius:14px;flex:1 1 calc(33% - 8px);min-width:0}
         .fp .steif{flex:1 1 0;min-width:0;justify-content:center;height:48px;font-size:18px}
-        .fp .win{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) minmax(0,1fr) 72px;gap:6px;align-items:center}
+        .fp .win{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1.45fr) minmax(0,1fr) 64px;gap:6px;align-items:center}
         .fp .winbox{padding:6px 0}
-                                .fp .room{width:100%;min-width:0;min-height:52px;padding:6px 8px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;font-size:15px}
+                                .fp .room{width:100%;min-width:0;min-height:52px;padding:6px 8px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);font:inherit;font-size:14px}
         .fp .room:focus{border-color:var(--accent);outline:none}
         .fp .win.head{padding:0 0 4px;font-size:14px;color:var(--muted);font-weight:700;text-align:center}
         .fp .win b{text-align:center;color:var(--muted)}
         .fp .half{display:flex;min-width:0;border:1.5px solid var(--line);border-radius:12px;overflow:hidden;height:52px}
         .fp .half button{flex:1;border:0;background:var(--surface);font:inherit;font-size:15px;font-weight:700;color:var(--muted);cursor:pointer}
         .fp .half button.on{background:var(--accent);color:var(--on-accent)}
+        .fp .winbox .fp-in.long{font-size:13px}.fp .winbox small{display:block;margin-top:4px;font-size:14px;color:var(--muted)}.fp-src{white-space:pre-wrap;font:inherit;margin:8px 0 0}
         .fp .three{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
         .fp label.l{display:block;font-size:14px;font-weight:700;color:var(--muted);margin:0 0 6px;text-align:center}
         .fp .f{margin:0 0 12px}
@@ -114,16 +167,17 @@
           <div class="f" style="margin:0"><label for="fp-d">תאריך</label><input id="fp-d" type="date" data-fp="date" value="${esc(d.date)}"></div>
         </section>
 
+        ${fromOrderHtml()}
         <section class="card set"><h3>סוג הקפל</h3>
           <div class="opts">${PLEATS.map(p => chip('pleat', p.v, pleatSvg(p.v) + `<span>${p.label}</span>`, d.pleat === p.v, 'style="" class-extra')).join('').replace(/class="chip-btn/g, 'class="chip-btn pleat').replace(/ class-extra/g, '')}</div>
           <h3 style="margin-top:18px">שטייף</h3>
           <div class="opts">${STEIFS.map(s => chip('steif', s, s, d.steif === s)).join('').replace(/class="chip-btn/g, 'class="chip-btn steif')}</div>
         </section>
 
-        <section class="card set"><h3>מידות (בס״מ)</h3>
+        <section class="card set"><h3>מידות</h3>
           <div class="win head"><span>חדר</span><span>גובה</span><span>רוחב</span><span>חצי</span></div>
           ${d.rows.map((r, i) => `<div class="winbox"><div class="win"><input class="room" data-fp="room" data-i="${i}" value="${esc(r.room || '')}" placeholder="סלון" aria-label="חדר ${i + 1}">${num('h', r.h, 'גובה', i)}${num('w', r.w, 'רוחב', i)}
-            <div class="half"><button type="button" class="${r.half === 'כן' ? 'on' : ''}" data-fp-half="${i}" data-v="כן">כן</button><button type="button" class="${r.half === 'לא' ? 'on' : ''}" data-fp-half="${i}" data-v="לא">לא</button></div></div></div>`).join('')}
+            <div class="half"><button type="button" class="${r.half === 'כן' ? 'on' : ''}" data-fp-half="${i}" data-v="כן">כן</button><button type="button" class="${r.half === 'לא' ? 'on' : ''}" data-fp-half="${i}" data-v="לא">לא</button></div></div>${String(r.h || '').length > 9 || String(r.w || '').length > 7 ? `<small>גובה <span class="ltr" dir="ltr">${esc(r.h || '-')}</span> · רוחב ${esc(r.w || '-')}</small>` : ''}</div>`).join('')}
           ${d.rows.length < MAX_ROWS ? `<button type="button" class="btn btn--ghost btn--sm" style="margin-top:8px" data-fp-addrow>${h.icon('plus')}עוד חלון</button>` : ''}
         </section>
 
@@ -162,6 +216,21 @@
     if (el.dataset.i != null) draft.rows[+el.dataset.i][el.dataset.fp] = el.value;
     else draft[el.dataset.fp] = el.value;
   });
+  // מציירים מחדש בלי לאבד את המקום ואת השדה שעומדים בו
+  function redraw() {
+    if (!onPad()) return;
+    const el = document.activeElement, k = el && el.dataset && el.dataset.fp, i = k && el.dataset.i, y = window.scrollY;
+    h.render(); window.scrollTo(0, y);
+    const back = k && app.querySelector(`[data-fp="${k}"]${i != null ? `[data-i="${i}"]` : ''}`); if (back) back.focus({ preventScroll: true });
+  }
+  // נבחר לקוח: מתחברים להזמנה שלו, והמידות נכנסות
+  app.addEventListener('change', e => {
+    if (!e.target.matches('[data-fp="customer"]') || !onPad() || draft.num) return;
+    const list = openOf(draft.customer); if (draft.orderId && list.some(o => o.id === draft.orderId)) return;
+    const sized = list.filter(o => groupsOf(o).length), one = list.length === 1 ? list[0] : sized.length === 1 ? sized[0] : null;
+    const was = draft.orderId; linkOrder(one);
+    if (list.length || was) { const d = draft; setTimeout(() => { if (draft === d && !d.num) redraw(); }, 250); }
+  });
   app.addEventListener('click', async e => {
     const rm = e.target.closest('[data-fp-rm]');
     if (rm) {
@@ -171,6 +240,17 @@
       return;
     }
     if (!onPad()) return;
+    const ob = e.target.closest('[data-fp-order]'), gb = e.target.closest('[data-fp-group]');
+    if (ob || gb) {
+      if (!untouched(draft) && !confirm('להחליף את המידות שכבר כתובות בדף במידות מההזמנה?')) return;
+      draft.rows = [{ half: '', h: '', w: '' }]; filled = '';
+      if (ob) linkOrder(orderById(ob.dataset.fpOrder)); else fillFrom(orderById(draft.orderId), +gb.dataset.fpGroup);
+      redraw(); return;
+    }
+    if (e.target.closest('[data-fp-less]')) {
+      const d = draft, old = d.rows.map(x => x.h), auto = rowsKey(d) === filled; d.rows.forEach(x => { x.h = less2(x.h); }); if (auto) filled = rowsKey(d); redraw();
+      h.toast('ירדו 2 ס״מ מכל אורך', () => { d.rows.forEach((x, i) => { if (i < old.length) x.h = old[i]; }); if (auto) filled = rowsKey(d); redraw(); }); return;
+    }
     const pick = e.target.closest('[data-fp-pick]');
     if (pick) {
       const g = pick.dataset.fpPick;
@@ -202,7 +282,7 @@
   // לפקודות בדיבור: הדף שפתוח עכשיו (גם אם עוד לא נשמר), ושמירה של דף שמולא בדיבור
   const copy = x => JSON.parse(JSON.stringify(x));
   window.ViPad = {
-    MAX_ROWS, blank: () => blank(''), pleats: PLEATS.map(p => p.v), steifs: STEIFS, toSewing,
+    groupsOf, less2, MAX_ROWS, blank: () => blank(''), pleats: PLEATS.map(p => p.v), steifs: STEIFS, toSewing,
     current: () => (onPad() ? copy(draft) : null),
     // שומר ומחזיר פעולת ביטול
     async put(d) {
@@ -399,7 +479,7 @@
         const sent = pages().filter(p => p.orderId === m[1]);
         const sec = document.createElement('section'); sec.className = 'card set vi-fadi-card';
         sec.innerHTML = `<h3>דף עבודה לפאדי</h3>${sent.length ? `<div class="list" style="margin:0 0 10px">${sent.map(p => `<a class="item" href="#/x/fadi?id=${esc(p.id)}"><span class="item__main"><b>מס׳ ${esc(p.num)}</b><small>${esc(fmtDate(p.date))} · ${p.sentAt ? 'נשלח' : 'טיוטה'}</small></span></a>`).join('')}</div>` : ''}
-          <a class="btn btn--ghost btn--sm" href="#/x/fadi?new=1&order=${esc(m[1])}">${h.icon('plus')}דף חדש לפאדי על ההזמנה הזו</a>`;
+          <a class="btn btn--${groupsOf(orderById(m[1])).length && !sent.length ? 'primary' : 'ghost'} btn--sm" href="#/x/fadi?new=1&order=${esc(m[1])}">${h.icon('plus')}${groupsOf(orderById(m[1])).length ? 'דף חדש לפאדי, עם המידות מההזמנה' : 'דף חדש לפאדי על ההזמנה הזו'}</a>`;
         anchor.after(sec);
       }
     }
