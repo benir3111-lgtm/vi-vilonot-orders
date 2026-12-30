@@ -394,15 +394,29 @@ h1, h2, h3 { font-family: var(--font-head); font-weight: var(--head-weight); lin
 .nav--many:has(a:nth-child(10)) a { font-size: 10.5px; letter-spacing: -.2px; }
 /* כותרות באדום בהזמנה, שיהיה ברור (בקשת בני) */
 [data-form="orders"] .f > :is(label, span:not(.err)) { color: #D11A2A; font-size: 17px; font-weight: 800; }
-/* במחשב המערכת נראית בדיוק כמו בטלפון: טור אחד באמצע והבועות למטה (בקשת בני) */
+/* במחשב: הבועות למטה כמו בטלפון, והכל נפרס לרוחב המסך (בקשת בני) */
 @media (min-width: 700px) {
-  .nav { padding-inline: calc(50% - 360px) !important; }
-  .nav--many:has(a:nth-child(10)) a { font-size: 13px; letter-spacing: 0; padding-inline: 4px; }
-  .fab { left: calc(50% - 302px); }
-  .savebar { padding-inline: calc(50% - 304px); }
+  .app { max-width: none; padding-inline: var(--side); padding-bottom: 150px; }
+  :root { --side: max(24px, calc(50% - 880px)); }
+  .nav { padding: 6px var(--side) calc(6px + env(safe-area-inset-bottom)) !important; }
+  .nav--many:has(a:nth-child(10)) a { font-size: 13px; letter-spacing: 0; padding: 6px 4px; }
+  .fab { left: var(--side); bottom: 92px; }
+  .savebar { padding-inline: var(--side); }
   /* בעכבר אין החלקה לצד: הכפתורים יורדים שורה, ובלוח יש פס גלילה */
   .quick, .chips, .lz-days, .vs-days { flex-wrap: wrap !important; }
   .board { scrollbar-width: thin; }
   .board::-webkit-scrollbar { display: block; height: 10px; }
   .board::-webkit-scrollbar-thumb { border-radius: 99px; background: var(--muted); }
 }
+@media (min-width: 960px) {
+  .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+  .kpi:first-child { grid-column: auto !important; }
+  .list > .empty { grid-column: 1 / -1; }
+  .list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .nav--many:has(a:nth-child(10)) a { font-size: 14px; }
+  .parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; align-items: start; }
+  .parts > :not(.part) { grid-column: 1 / -1; justify-self: start; }
+  .parts > [data-part-orders] { justify-self: stretch; }
+  .form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 28px; align-items: start; }
+}
+@media (min-width: 1400px) { .list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
