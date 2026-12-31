@@ -4,7 +4,7 @@
   const h = window.LazyApp && LazyApp.helpers, C = window.APP_CONFIG || {};
   if (!h || !h.saveSettings) return;
   let tpl = '';
-  const load = async () => { if (!tpl) { const r = await fetch('mail-script.txt?v=111'); if (!r.ok) throw new Error('no script'); tpl = await r.text(); } return tpl; };
+  const load = async () => { if (!tpl) { const r = await fetch('mail-script.txt?v=112'); if (!r.ok) throw new Error('no script'); tpl = await r.text(); } return tpl; };
   const row = () => (h.rows.agent_mail || [])[0];
   const ago = at => { const m = Math.max(0, Math.round((Date.now() - new Date(at)) / 60000)); return m < 1 ? 'עכשיו' : m < 60 ? `לפני ${m} דקות` : m < 1440 ? `לפני ${Math.round(m / 60)} שעות` : `לפני ${Math.round(m / 1440)} ימים`; };
   const base = () => String(C.supabaseUrl || '').replace(/\/$/, '');
@@ -58,7 +58,7 @@
         <ol style="margin:0 0 14px;padding-inline-start:22px;line-height:1.7">
           <li>מתקינים מחנות גוגל את <a href="https://play.google.com/store/apps/details?id=com.arlosoft.macrodroid" target="_blank" rel="noopener">MacroDroid</a>, ופותחים אותה פעם אחת. הגרסה החינמית מספיקה.</li>
           <li>מורידים מכאן שני קבצים מוכנים:<br>${f(1, 'קובץ 1: הודעה חדשה')}<br>${f(2, 'קובץ 2: הודעה שנפתחה')}</li>
-          <li>לוחצים על כל קובץ שירד ובוחרים לפתוח עם MacroDroid. אם זה לא מוצע, נכנסים ב-MacroDroid ל-${en('Export/Import')}, לוחצים ${en('Import')} ובוחרים את הקובץ מההורדות.</li>
+          <li>ב-MacroDroid, במסך הבית, לוחצים על המשבצת הכתומה <b>ייצוא/ייבוא</b>, בוחרים בייבוא, ובוחרים את הקובץ מההורדות. כך עם כל אחד משני הקבצים.</li>
           <li>שומרים, ומאשרים ל-MacroDroid גישה להתראות כשהטלפון מבקש.</li>
           <li>אחרי ששני הקבצים נטענו, מוחקים אותם מההורדות. יש בהם קוד סודי.</li>
         </ol>
