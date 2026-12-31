@@ -1,0 +1,31 @@
+name: android
+on: { push: { branches: [android] } }
+permissions: { contents: read }
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: build
+        env: { KB: "${{ secrets.ANDROID_KEY_B64 }}", KP: "${{ secrets.ANDROID_KEY_PASS }}" }
+        run: |
+          set -e; mkdir -p android/out; echo "$KB" | base64 -d > /tmp/k.p12; export CODE=${{ github.run_number }}
+          python3 -c "import re;t=open('config.js',encoding='utf-8').read();print(re.search(r\"supabaseUrl:\s*'([^']+)\",t)[1]);print(re.search(r\"supabaseKey:\s*'([^']+)\",t)[1])" > /tmp/server.txt
+          printf 'http://10.0.2.2:8099\ntestkey\n' > /tmp/test.txt; O=$PWD/android/out
+          bash android/build.sh app $O/vi-whatsapp.apk /tmp/k.p12 "$KP" /tmp/server.txt
+          cp -r android/app android/apptest; sed -i 's/usesCleartextTraffic="false"/usesCleartextTraffic="true"/' android/apptest/AndroidManifest.xml
+          bash android/build.sh apptest $O/test.apk /tmp/k.p12 "$KP" /tmp/test.txt; bash android/build.sh fake $O/fake.apk /tmp/k.p12 "$KP"; rm /tmp/k.p12
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: android/out/vi-whatsapp.apk }
+      - name: emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules; sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+          export PATH=$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH; I='system-images;android-34;google_apis;x86_64'
+          yes | sdkmanager --install emulator platform-tools "$I" > /dev/null; echo no | avdmanager create avd -n t -k "$I" -d pixel_5
+          (emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/emu.log 2>&1 &)
+          timeout 240 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'; sleep 8; adb shell input keyevent 82
+          timeout 240 bash android/test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: android/out/*.png }
