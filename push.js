@@ -58,13 +58,13 @@
     } else {
       const sub = await currentSub();
       const on = sub && Notification.permission === 'granted';
-      state = on ? '<b style="color:var(--c-green)">פעילות במכשיר הזה.</b> כל הזמנה חדשה תקפוץ לך כהתראה.' : 'כבויות במכשיר הזה.';
+      state = on ? '<b style="color:var(--c-green)">פעילות במכשיר הזה.</b> כל הזמנה חדשה תקפוץ לך כהתראה, ובכל בוקר ב-8:00 סיכום מהסוכן.' : 'כבויות במכשיר הזה.';
       btns = on
         ? `<button class="btn btn--ghost btn--sm" data-push="test">שליחת התראת בדיקה</button><button class="btn btn--ghost btn--sm" data-push="off">כיבוי</button>`
         : `<button class="btn btn--primary btn--sm" data-push="on">${h.icon('check')}הפעלת התראות במכשיר הזה</button>`;
     }
     const others = subs().length;
-    sec.innerHTML = `<h3>התראות על הזמנה חדשה</h3>
+    sec.innerHTML = `<h3>התראות וסיכום בוקר</h3>
       <p class="muted">${state}${others ? ` מכשירים שמקבלים התראות: ${others}.` : ''}</p>
       ${btns ? `<div class="btn-row" style="margin:0;flex-wrap:wrap">${btns}</div>` : ''}`;
   }
