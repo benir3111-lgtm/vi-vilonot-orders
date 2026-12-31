@@ -1,5 +1,5 @@
 // "העברות": מעלים צילום מסך של העברה בנקאית, המערכת קוראת סכום, שם ואסמכתא, מציעה של איזה לקוח זה,
-// ואחרי לחיצה רושמת את הכסף בהזמנה. הקריאה בתוך הטלפון. התמונה ומספר החשבון לא נשמרים.
+// ואחרי לחיצה רושמת את הכסף בהזמנה. הקריאה בתוך הטלפון. תמונת ההעברה ומספר החשבון לא נשמרים.
 (function (root) {
   'use strict';
 
@@ -117,6 +117,21 @@
   // ---------- קריאת הצילומים ----------
   const input = document.createElement('input'); input.type = 'file'; input.accept = 'image/*'; input.multiple = true; input.hidden = true; input.dataset.trFile = '1'; document.body.append(input);
   input.addEventListener('change', () => { const f = [...input.files]; input.value = ''; add(f); });
+  // קבלה על ההעברה: סימון שיצאה, וצירוף הקבלה עצמה (תמונה או PDF)
+  const rcIn = document.createElement('input'); rcIn.type = 'file'; rcIn.accept = 'image/*,application/pdf'; rcIn.hidden = true; rcIn.dataset.trRcFile = '1'; document.body.append(rcIn);
+  let rcFor = '', onlyNo = false; const sending = {};
+  rcIn.addEventListener('change', () => { const f = rcIn.files[0], id = rcFor; rcIn.value = ''; if (f && id) attach(id, f); });
+  const isPdf = f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '');
+  async function attach(id, f) {
+    if (sending[id]) return;
+    const pdf = isPdf(f); if (!pdf && f.type && !f.type.startsWith('image/')) return h.toast('אפשר לצרף רק תמונה או קובץ PDF');
+    sending[id] = 1; let msg = ''; redraw();
+    try {
+      const url = await h.upload(pdf ? new File([f], 'receipt.pdf', { type: 'application/pdf' }) : f), t = by(id); if (!t) return;
+      await h.save(TB, { ...t, receipt: true, receiptAt: t.receiptAt || today(), receiptUrl: url, receiptPdf: pdf });
+      msg = 'הקבלה צורפה להעברה';
+    } catch (_) { msg = 'הקבלה לא עלתה. בדוק את הקליטה ונסה שוב'; } finally { delete sending[id]; redraw(); if (msg) h.toast(msg); }
+  }
   let shots = [], seq = 0, busy = false; const pics = {}, ask = {}, armed = {}; let open = '';
   function add(files) {
     files.filter(f => !f.type || f.type.startsWith('image/')).forEach(f => shots.push({ id: ++seq, url: URL.createObjectURL(f), state: 'wait', note: 'מחכה בתור' }));
@@ -147,6 +162,8 @@
   .tr label{display:grid;gap:4px;font-size:15px;color:var(--muted);min-width:0}.tr input,.tr select{width:100%;min-width:0;min-height:48px;font:inherit;font-size:17px;padding:0 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text)}
   .tr__two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.tr .tr__amt{font-size:24px;font-weight:800}.tr .tr__amt.bad{border-color:#D11A2A}.tr p{margin:0;font-size:16px}.tr__warn{color:#D11A2A;font-weight:700}
   .tr__pick{display:grid;gap:8px}.tr__pick>b{font-size:17px}.tr__o{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:58px;padding:8px 14px;border:0;border-radius:14px;background:#1A1A1F;color:#fff;font:inherit;text-align:start;cursor:pointer}.tr__o span{display:grid;min-width:0}.tr__o b{font-size:17px;overflow-wrap:anywhere}.tr__o small{font-size:14px;opacity:.85}.tr__o.alt{background:var(--surface);color:var(--text);border:1.5px solid var(--line)}.tr__o .i{flex:none;width:22px;height:22px}
+  .tr__rc{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tr__row .tr__rc{padding:0 0 12px}.tr__rb{display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:48px;padding:4px 8px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);color:var(--text);font:inherit;font-size:16px;font-weight:600;line-height:1.2;text-align:center;text-decoration:none;cursor:pointer}.tr__rb.on{background:#15803D;border-color:#15803D;color:#fff}.tr .tr__rb small{display:block;font-size:14px;font-weight:400;color:inherit}.tr__rb i{flex:none;width:20px;height:20px;border:2px solid currentColor;border-radius:6px;opacity:.6}.tr__rb .i{flex:none;width:20px;height:20px}.tr__rb img{flex:none;width:30px;height:38px;object-fit:cover;border-radius:5px;border:1px solid var(--line)}
+  .tr__no{min-height:48px;padding:8px 14px;border:1.5px solid #D11A2A;border-radius:12px;background:var(--surface);color:#D11A2A;font:inherit;font-size:17px;font-weight:700;cursor:pointer}
   .tr__acts{display:flex;flex-wrap:wrap;gap:8px}.tr__acts .btn{flex:1 1 auto}.tr__row{border-top:1px solid var(--line)}.tr__row:first-of-type{border-top:0}.tr__row>button{display:flex;gap:10px;align-items:center;width:100%;padding:12px 0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer}.tr__row>button>span{flex:1;min-width:0;display:grid}.tr__row b{font-size:17px;overflow-wrap:anywhere}.tr__row small{font-size:14px;color:var(--muted);overflow-wrap:anywhere}.tr__row .sum{flex:none;font-weight:800;font-size:17px;color:#15803D}.tr__row .tr__acts{padding:0 0 12px}`;
   document.head.append(css);
 
@@ -169,6 +186,15 @@
       <select data-tr-sel="${esc(t.id)}" aria-label="בחירת לקוח"><option value="">${list.length ? 'לקוח אחר' : 'בחירת לקוח'}</option>${owe.length ? `<optgroup label="עוד חייבים">${owe.map(opt).join('')}</optgroup>` : ''}${rest.length ? `<optgroup label="כל השאר">${rest.map(opt).join('')}</optgroup>` : ''}</select></div>`;
   }
   const killBtn = t => `<button type="button" class="btn btn--ghost btn--sm" data-tr-del="${esc(t.id)}">${h.icon('trash')}${armed[t.id] ? 'בטוח? לחיצה נוספת מוחקת' : 'מחיקה'}</button>`;
+  function rcHtml(t, edit) {
+    const id = esc(t.id), on = !!t.receipt, up = sending[t.id];
+    const file = up ? '<span class="tr__rb" role="status">מעלה את הקבלה...</span>'
+      : !t.receiptUrl ? `<button type="button" class="tr__rb" data-tr-rc-add="${id}">${h.icon('camera')}צירוף הקבלה</button>`
+        : t.receiptPdf ? `<a class="tr__rb" href="${esc(t.receiptUrl)}" target="_blank" rel="noopener">${h.icon('download')}פתיחת הקבלה</a>`
+          : `<button type="button" class="tr__rb" data-tr-rc-show="${id}"><img src="${esc(t.receiptUrl)}" alt="">פתיחת הקבלה</button>`;
+    return `<div class="tr__rc"><button type="button" class="tr__rb ${on ? 'on' : ''}" data-tr-rc="${id}" aria-pressed="${on}">${on ? h.icon('check') : '<i></i>'}${on ? `<span>יצאה קבלה${t.receiptAt ? `<small>${esc(dayTxt(t.receiptAt))}</small>` : ''}</span>` : 'הוצאתי קבלה'}</button>${file}
+      ${edit && t.receiptUrl && !up ? `<button type="button" class="btn btn--ghost btn--sm" data-tr-rc-add="${id}">החלפת הקבלה</button><button type="button" class="btn btn--ghost btn--sm" data-tr-rc-rm="${id}">${armed['r' + t.id] ? 'בטוח? לחיצה נוספת מסירה' : 'הסרת הקבלה'}</button>` : ''}</div>`;
+  }
   function waitHtml(t) {
     const f = (k, l, type, extra) => `<label><span>${l}</span><input data-tr-f="${k}" data-id="${esc(t.id)}" type="${type}" value="${esc(t[k] || '')}" ${extra || ''}></label>`;
     return `<section class="card set tr__card" data-tr-card="${esc(t.id)}"><div class="tr__two">${f('amount', 'סכום ב-₪', 'text', `inputmode="decimal" dir="ltr" class="tr__amt ${+t.amount ? '' : 'bad'}" autocomplete="off"`)}${f('date', 'תאריך', 'date')}</div>
@@ -176,6 +202,7 @@
       ${+t.amount ? '' : '<p class="tr__warn">לא הצלחתי לקרוא את הסכום. צריך לכתוב אותו.</p>'}
       ${t.memo || t.ref ? `<p class="muted">${esc([t.memo, t.ref && 'אסמכתא ' + t.ref].filter(Boolean).join(' · '))}</p>` : ''}
       <div data-tr-pickbox="${esc(t.id)}">${pickHtml(t)}</div>
+      ${rcHtml(t, true)}
       <div class="tr__acts"><button type="button" class="btn btn--ghost btn--sm" data-tr-other="${esc(t.id)}">לא קשור להזמנה</button>${killBtn(t)}</div></section>`;
   }
   function shotHtml(s) {
@@ -192,17 +219,21 @@
     const os = (t.parts || []).map(p => order(p.o)), names = [...new Set(os.map(o => (o ? custName(o) : 'הזמנה שנמחקה')))].join(', ');
     const sub = [t.state === 'other' ? 'לא קשור להזמנה' : t.payer && t.payer !== names ? 'העביר: ' + t.payer : '', dayTxt(t.date), t.ref && 'אסמכתא ' + t.ref].filter(Boolean).join(' · ');
     return `<div class="tr__row" data-tr-find="${esc([names, t.payer, t.amount, t.ref, t.memo].join(' '))}"><button type="button" data-tr-open="${esc(t.id)}" aria-expanded="${open === t.id}"><span><b>${esc(t.state === 'other' ? t.payer || 'בלי שם' : names)}</b><small>${esc(sub)}</small></span><span class="sum ltr">${esc(m$(t.amount))}</span></button>
+      ${rcHtml(t, open === t.id)}
       ${open === t.id ? `<div class="tr__acts">${os[0] ? `<a class="btn btn--ghost btn--sm" href="#/t/orders/${esc(os[0].id)}">להזמנה</a>` : ''}<button type="button" class="btn btn--ghost btn--sm" data-tr-undo="${esc(t.id)}">שינוי לקוח או סכום</button>${killBtn(t)}</div>` : ''}</div>`;
   }
   function screen() {
     const all = rows(TB).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)) || String(b.addedAt).localeCompare(String(a.addedAt)));
-    const wait = all.filter(t => t.state === 'new'), done = all.filter(t => t.state !== 'new'), mon = {};
+    const wait = all.filter(t => t.state === 'new'), done0 = all.filter(t => t.state !== 'new'), noRc = done0.filter(t => !t.receipt), mon = {};
+    if (!noRc.length) onlyNo = false;
+    const done = onlyNo ? noRc : done0;
     done.forEach(t => { const k = String(t.date || '').slice(0, 7); (mon[k] || (mon[k] = [])).push(t); });
     return `${h.top('העברות', 'שולחים צילום של ההעברה, והיא נרשמת אצל הלקוח')}
       <div class="tr"><div class="tr__up"><button type="button" class="btn btn--primary" data-tr-add>${h.icon('plus')}העלאת צילומים של העברות</button><button type="button" class="btn btn--ghost" data-tr-new>${h.icon('edit')}הוספה ביד</button></div>
       ${all.length || shots.length ? '' : '<p class="muted">מצלמים מסך של ההעברה ומעלים. אפשר כמה תמונות יחד, וגם כמה העברות בתמונה אחת. התמונה ומספר החשבון של הלקוח לא נשמרים.</p>'}
       ${shots.map(shotHtml).join('')}
       ${wait.length ? `<h2>מחכות לאישור שלך (${wait.length})</h2>${wait.map(waitHtml).join('')}` : ''}
+      ${noRc.length ? `<button type="button" class="tr__no" data-tr-only aria-pressed="${onlyNo}">${onlyNo ? 'להציג את כל ההעברות' : noRc.length === 1 ? 'העברה אחת עוד בלי קבלה' : `${noRc.length} העברות עוד בלי קבלה`}</button>` : ''}
       ${done.length > 5 ? '<input type="search" data-tr-q placeholder="חיפוש לפי שם או סכום" aria-label="חיפוש העברה">' : ''}
       ${Object.keys(mon).sort().reverse().map(k => `<h2>${esc(monTxt(k))} · <span class="ltr">${esc(m$(mon[k].reduce((n, t) => n + (+t.amount || 0), 0)))}</span></h2><section class="card set" style="margin:0">${mon[k].map(doneHtml).join('')}</section>`).join('')}</div>`;
   }
@@ -223,21 +254,35 @@
     h.toast(link ? `קושר ל${n}` : `${m$(by(id).amount)} נרשמו אצל ${n}`, async () => { try { await unbook(id); } catch (_) { h.toast('לא נשמר. נסה שוב'); } paint(); });
   }
   let working = false;
+  function big(src, alt) { const lb = document.createElement('div'); lb.className = 'vi-lb'; lb.innerHTML = `<button type="button" aria-label="סגירה">×</button><img alt="${alt}" src="${esc(src)}">`; lb.addEventListener('click', () => lb.remove()); document.body.append(lb); }
   app.addEventListener('click', async e => {
     if (!onScreen()) return;
     if (e.target.matches('[data-tr-pic]')) {
-      const lb = document.createElement('div'); lb.className = 'vi-lb'; lb.innerHTML = `<button type="button" aria-label="סגירה">×</button><img alt="הצילום של ההעברה" src="${esc(e.target.src)}">`; lb.addEventListener('click', () => lb.remove()); return document.body.append(lb);
+      return big(e.target.src, 'הצילום של ההעברה');
     }
     const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
     if ('trAdd' in d) return input.click();
     if (d.trRm) { shots = shots.filter(x => x.id !== +d.trRm); return paint(); }
     if (d.trRetry) { const s = shots.find(x => x.id === +d.trRetry); s.state = 'wait'; s.note = 'מחכה בתור'; paint(); return run(); }
     if (d.trOpen) { open = open === d.trOpen ? '' : d.trOpen; return paint(); }
+    if (d.trRcShow) return big(by(d.trRcShow).receiptUrl, 'הקבלה');
+    if (d.trRcAdd) { rcFor = d.trRcAdd; return rcIn.click(); }
+    if ('trOnly' in d) { onlyNo = !onlyNo; return paint(); }
+    if (d.trRcRm && !armed['r' + d.trRcRm]) { const k = 'r' + d.trRcRm; await keep(d.trRcRm).catch(() => {}); armed[k] = 1; setTimeout(() => { if (armed[k]) { delete armed[k]; redraw(); } }, 5000); return paint(); }
     if (d.trBack) { delete ask[d.trBack]; return paint(); }
     if (d.trDel && !armed[d.trDel]) { await keep(d.trDel).catch(() => {}); armed[d.trDel] = 1; setTimeout(() => { if (armed[d.trDel]) { delete armed[d.trDel]; redraw(); } }, 5000); return paint(); }
     if (working || !Object.keys(d).some(k => /^tr/.test(k))) return; working = true;
     try {
       if ('trNew' in d) { const id = newId(); await h.save(TB, { id, amount: '', payer: '', memo: '', ref: '', date: today(), state: 'new', parts: [], addedAt: new Date().toISOString(), hand: true }); paint(); const i = app.querySelector(`[data-tr-f="amount"][data-id="${id}"]`); if (i) i.focus(); }
+      if (d.trRc) {
+        const id = d.trRc, t = await keep(id);
+        if (t.receipt && t.receiptUrl) h.toast('מצורפת כאן קבלה. כדי לבטל, קודם מסירים אותה');
+        else { const was = { receipt: !!t.receipt, receiptAt: t.receiptAt || '' }; await h.save(TB, { ...t, receipt: !t.receipt, receiptAt: t.receipt ? '' : today() }); paint(); h.toast(t.receipt ? 'הסימון של הקבלה בוטל' : 'סומן שיצאה קבלה', async () => { try { await h.save(TB, { ...by(id), ...was }); } catch (_) { h.toast('לא נשמר. נסה שוב'); } paint(); }); }
+      }
+      if (d.trRcRm) {
+        const id = d.trRcRm, t = await keep(id), was = { receiptUrl: t.receiptUrl, receiptPdf: !!t.receiptPdf }; delete armed['r' + id]; await h.save(TB, { ...t, receiptUrl: '', receiptPdf: false }); paint();
+        h.toast('הקבלה הוסרה', async () => { try { await h.save(TB, { ...by(id), ...was }); } catch (_) { h.toast('לא נשמר. נסה שוב'); } paint(); });
+      }
       if (d.trBook) await choose(d.trBook, d.o);
       if (d.trLink) await finish(d.trLink, ask[d.trLink], true);
       if (d.trMore) await finish(d.trMore, ask[d.trMore], false);
@@ -260,6 +305,6 @@
   });
   app.addEventListener('input', e => { if (!e.target.matches('[data-tr-q]')) return; const q = e.target.value.trim().replace(/,/g, ''); app.querySelectorAll('[data-tr-find]').forEach(r => { r.hidden = !r.dataset.trFind.includes(q); }); });
 
-  root.ViTransfers = { ...api, add, book, unbook };
+  root.ViTransfers = { ...api, add, attach, book, unbook };
   LazyApp.view('transfers', screen);
 })(typeof window !== 'undefined' ? window : globalThis);
