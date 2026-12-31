@@ -57,6 +57,13 @@
     // מיילים שמחכים לתשובה (מגיעים מ-mail-script.txt)
     T('agent_mail').forEach(b => (b.items || []).forEach(x => { const d = Math.max(0, gap(ymd(x.at) || today, today)); add('mail', `${x.id}|${x.at}`, 1, 'mail', { title: `${clean(x.from)}: ${clean(x.subject) || 'בלי נושא'}`, sub: [ago(d), clean(x.text)].filter(Boolean).join(' · '), href: `https://mail.google.com/mail/?authuser=${encodeURIComponent(b.account || '')}#all/${encodeURIComponent(x.id)}`, out: true, open: 'לפתוח ולענות' }); }));
 
+    // הודעות וואטסאפ שעוד לא נפתחו (מגיעות מהטלפון, supabase/wa-note.sql)
+    T('agent_wa').forEach(x => {
+      const d = Math.max(0, gap(ymd(x.at) || today, today)); if (d > 14) return;
+      const num1 = mobile(x.name), c = T('customers').find(c => (num1 && mobile(c.phone) === num1) || clean(c.name) === clean(x.name)) || {}, p = num1 || mobile(c.phone);
+      add('wa', `${x.id}|${x.at}`, 1, 'wa', { title: `${num1 ? clean(c.name) || num1.replace(/^972(\d\d)(\d{3})(\d{4})$/, '0$1-$2-$3') : clean(x.name)} מחכה לתשובה בוואטסאפ`, sub: [ago(d), clean(x.text)].filter(Boolean).join(' · '), href: p ? `https://wa.me/${p}` : '', out: true, open: 'לענות', ans: true });
+    });
+
     // ביקורים שעברו ולא סומנו
     T('visits').filter(v => ymd(v.date) && ymd(v.date) < today && gap(ymd(v.date), today) <= 30 && !v.state && !v.order).forEach(v => add('visit', v.id, 1, 'day', { title: `הביקור אצל ${clean(v.name) || 'לקוח'} בוצע?`, sub: `נקבע ל-${dm(ymd(v.date))} ועוד לא סומן`, href: `#/x/visits?d=${ymd(v.date)}`, open: 'לסימון בלו״ז' }));
 
