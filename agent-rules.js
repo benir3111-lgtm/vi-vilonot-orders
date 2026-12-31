@@ -54,6 +54,9 @@
       if (['בתפירה', 'מוכן להתקנה', 'הותקן, מחכה לתשלום'].includes(o.status) && !num(o.price)) add('price', o.id, 2, 'orders', { ...base, title: `${name}: חסר מחיר בהזמנה`, sub: 'בלי מחיר אי אפשר לדעת כמה נשאר לגבות', href: `#/t/orders/${o.id}/edit`, open: 'להשלמת המחיר' });
     }
 
+    // מיילים שמחכים לתשובה (מגיעים מ-mail-script.txt)
+    T('agent_mail').forEach(b => (b.items || []).forEach(x => { const d = Math.max(0, gap(ymd(x.at) || today, today)); add('mail', `${x.id}|${x.at}`, 1, 'mail', { title: `${clean(x.from)}: ${clean(x.subject) || 'בלי נושא'}`, sub: [ago(d), clean(x.text)].filter(Boolean).join(' · '), href: `https://mail.google.com/mail/?authuser=${encodeURIComponent(b.account || '')}#all/${encodeURIComponent(x.id)}`, out: true, open: 'לפתוח ולענות' }); }));
+
     // ביקורים שעברו ולא סומנו
     T('visits').filter(v => ymd(v.date) && ymd(v.date) < today && gap(ymd(v.date), today) <= 30 && !v.state && !v.order).forEach(v => add('visit', v.id, 1, 'day', { title: `הביקור אצל ${clean(v.name) || 'לקוח'} בוצע?`, sub: `נקבע ל-${dm(ymd(v.date))} ועוד לא סומן`, href: `#/x/visits?d=${ymd(v.date)}`, open: 'לסימון בלו״ז' }));
 

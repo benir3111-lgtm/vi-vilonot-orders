@@ -1,0 +1,37 @@
+/**
+ * וי וילונות: אומר לסוכן שבאפליקציה אילו מיילים מחכים לתשובה.
+ * רץ כל 15 דקות, רק קורא. לא שולח, לא מוחק ולא משנה שום מייל.
+ * לאפליקציה עוברים רק: מי כתב, הנושא, התאריך ותחילת ההודעה. פרסומות ומיילים אוטומטיים לא נכללים.
+ * להפעלה: בוחרים למעלה "connect" ולוחצים "הפעלה".
+ */
+var VI_URL = '__URL__', VI_KEY = '__KEY__', VI_TOKEN = '__TOKEN__';
+
+function connect() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'viMail') ScriptApp.deleteTrigger(t); });
+  viMail();
+  ScriptApp.newTrigger('viMail').timeBased().everyMinutes(15).create();
+}
+
+function viMail() {
+  var me = Session.getEffectiveUser().getEmail(), mine = [me].concat(GmailApp.getAliases());
+  var threads = GmailApp.search('in:inbox newer_than:14d -category:promotions -category:social -category:updates -category:forums', 0, 60);
+  var all = GmailApp.getMessagesForThreads(threads), items = [];
+  threads.forEach(function (t, i) { var x = viPick(t.getId(), all[i], mine); if (x) items.push(x); });
+  var res = UrlFetchApp.fetch(VI_URL + '/rest/v1/rpc/mail_feed', {
+    method: 'post', contentType: 'application/json', headers: { apikey: VI_KEY, Authorization: 'Bearer ' + VI_KEY },
+    payload: JSON.stringify({ p_token: VI_TOKEN, p_account: me, p_items: items.slice(0, 40) })
+  });
+  if (res.getContentText() !== 'true') throw new Error('הקוד לא תקף. מעתיקים אותו שוב מההגדרות באפליקציה');
+}
+
+// מחזיר את ההודעה שמחכה לתשובה, או כלום אם האחרון שכתב הוא העסק או אם זה מייל אוטומטי
+function viPick(id, msgs, mine) {
+  msgs = msgs.filter(function (m) { return !m.isDraft(); });
+  var m = msgs[msgs.length - 1]; if (!m) return null;
+  var from = String(m.getFrom()), addr = ((/<([^>]+)>/.exec(from) || [])[1] || from).trim().toLowerCase();
+  if (mine.some(function (a) { return a.toLowerCase() === addr; })) return null;
+  if (/no-?_?reply|do-?not-?reply|mailer-daemon|postmaster|notifications?@|newsletter/.test(addr)) return null;
+  if (m.getHeader('List-Unsubscribe') || /auto|bulk/i.test(m.getHeader('Auto-Submitted').replace(/^no$/i, '') + m.getHeader('Precedence'))) return null;
+  var name = from.replace(/<[^>]*>/, '').replace(/"/g, '').trim() || addr;
+  return { id: id, from: name.slice(0, 80), addr: addr.slice(0, 120), subject: String(m.getSubject() || '').slice(0, 120), at: m.getDate().toISOString(), text: String(m.getPlainBody() || '').replace(/\s+/g, ' ').trim().slice(0, 140) };
+}

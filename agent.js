@@ -7,7 +7,7 @@
   const esc = h.esc, rows = t => h.rows[t] || [], today = () => R.ymd(new Date());
   const newId = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16)));
   const all = () => R.tasks(h.rows, today()), FOREVER = '9999-12-31';
-  const GROUPS = [['day', 'היום ומה שלא נסגר'], ['money', 'כסף'], ['sales', 'לקוחות שמחכים לך'], ['orders', 'הזמנות']];
+  const GROUPS = [['day', 'היום ומה שלא נסגר'], ['money', 'כסף'], ['sales', 'לקוחות שמחכים לך'], ['mail', 'מיילים שמחכים לתשובה'], ['orders', 'הזמנות']];
   const paint = () => { const y = window.scrollY; h.render(); window.scrollTo(0, y); };
   const onScreen = () => /^#\/x\/agent/.test(location.hash);
   let more = '', showOff = false, busy = false;
@@ -26,7 +26,7 @@
   function card(t) {
     const k = esc(t.key), wa = t.phone && t.msg;
     const main = t.note ? `<button type="button" class="btn btn--primary" data-ag-done="${esc(t.note)}">${h.icon('check')}בוצע</button>`
-      : `${wa ? `<a class="ag__wa" target="_blank" rel="noopener" data-ag-wa="${k}" href="https://wa.me/${t.phone}?text=${encodeURIComponent(t.msg)}">${h.icon('chat')}וואטסאפ</a>` : ''}<a class="btn ${wa ? 'btn--ghost' : 'btn--primary'}" href="${esc(t.href)}">${esc(t.open)}</a>`;
+      : `${wa ? `<a class="ag__wa" target="_blank" rel="noopener" data-ag-wa="${k}" href="https://wa.me/${t.phone}?text=${encodeURIComponent(t.msg)}">${h.icon('chat')}וואטסאפ</a>` : ''}<a class="btn ${wa ? 'btn--ghost' : 'btn--primary'}" href="${esc(t.href)}"${t.out ? ' target="_blank" rel="noopener"' : ''}>${esc(t.open)}</a>`;
     const nophone = t.msg && !t.phone && t.customer ? ' · אין נייד בכרטיס הלקוח' : '';
     return `<section class="card set ag__t ${t.level < 2 ? 'hot' : ''}" data-ag-card="${k}"><div><b>${esc(t.title)}</b><small>${esc((t.sub || '') + nophone)}</small></div>
       <div class="ag__b">${main}<button type="button" class="btn btn--ghost ag__m" data-ag-more="${k}" aria-expanded="${more === t.key}">לדחות</button></div>
@@ -37,6 +37,10 @@
     const l = rows('suppliers').map(s => ({ s, now: V.supplierDebt(s).now })).filter(x => x.now > 0).sort((a, b) => b.now - a.now);
     return l.length ? `<h2>לשלם לספקים</h2><section class="card set" style="margin:0">${l.map(x => `<a class="ag__off" style="color:inherit;text-decoration:none" href="#/t/suppliers/${esc(x.s.id)}"><span>${esc(x.s.name)}</span><b class="ltr" style="color:#D11A2A">${esc(V.money(x.now))}</b></a>`).join('')}</section>` : '';
   }
+  function mailNote() {
+    const m = rows('agent_mail')[0];
+    return !m ? '<a href="#/settings">לחיבור המייל של העסק</a>' : Date.now() - new Date(m.at) > 864e5 ? '<a href="#/settings">החיבור למייל נעצר. לחיבור מחדש</a>' : '';
+  }
   function screen() {
     const d = today(), list = all(), open = list.filter(t => !t.off), off = list.filter(t => t.off), tm = R.plus(d, 1);
     const later = rows('agent_notes').filter(n => !n.done && R.ymd(n.date) > d).sort((a, b) => a.date.localeCompare(b.date));
@@ -44,7 +48,8 @@
     const plan = day(d, 'היום') + day(tm, 'מחר');
     return `${h.top('הסוכן', 'עובר על כל העסק ואומר לך מה לעשות')}<div class="ag">
       <section class="card set ag__sum"><b>${open.length ? (open.length === 1 ? 'דבר אחד מחכה לטיפול' : `${open.length} דברים מחכים לטיפול`) : 'הכול מטופל'}</b>${plan || '<p>אין התקנות וביקורים היום ומחר.</p>'}
-        ${rows('push_subs').length ? '' : '<a href="#/settings">להפעלת סיכום בוקר כהתראה בטלפון</a>'}</section>
+        ${rows('push_subs').length ? '' : '<a href="#/settings">להפעלת סיכום בוקר כהתראה בטלפון</a>'}
+        ${mailNote()}</section>
       <form class="card set ag__new" data-ag-new><label for="ag-text"><b>להזכיר לי</b></label><input id="ag-text" name="text" maxlength="200" placeholder="למשל: להתקשר לספק הבדים" autocomplete="off"><div><input type="date" name="date" value="${tm}" min="${d}" aria-label="באיזה יום להזכיר"><button class="btn btn--primary">${h.icon('plus')}הוספה</button></div></form>
       ${GROUPS.map(([g, l]) => { const x = open.filter(t => t.group === g); return x.length ? `<h2>${l} (${x.length})</h2>${x.map(card).join('')}` : ''; }).join('')}
       ${pay()}
