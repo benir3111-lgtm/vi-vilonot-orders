@@ -391,6 +391,8 @@ h1, h2, h3 { font-family: var(--font-head); font-weight: var(--head-weight); lin
 .nav--many { gap: 0; padding-inline: 4px; }
 .nav--many a { flex: 1; min-width: 0; padding: 8px 1px; font-size: 11px; line-height: 1.15; text-align: center; align-content: start; }
 .nav--many:has(a:nth-child(10)) { padding-inline: 2px; }
+/* 11 בועות בטלפון: כל בועה מקבלת מקום לפי אורך המילה שלה */
+@media (max-width: 699px) { .nav--many:has(a:nth-child(11)) a { flex: 1 1 auto; } .nav--many:has(a:nth-child(11)) a:is([href="#/x/visits"], [href="#/x/install"]) { flex: 0 1 44px; } }
 .nav--many:has(a:nth-child(10)) a { font-size: 10.5px; letter-spacing: -.2px; }
 /* כותרות באדום בהזמנה, שיהיה ברור (בקשת בני) */
 [data-form="orders"] .f > :is(label, span:not(.err)) { color: #D11A2A; font-size: 17px; font-weight: 800; }

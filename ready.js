@@ -143,6 +143,27 @@
     } finally { restLater(); }
   }
 
+  // קריאת צילום מסך בשביל "העברות": השורות מהקריאה בעברית, והמספרים מקריאה באנגלית, שם הם מדויקים יותר
+  let engW = null, engIdle = 0;
+  // צילום ממסך כהה: הופכים לשחור על לבן
+  function light(cv) {
+    const x = cv.getContext('2d'), im = x.getImageData(0, 0, cv.width, cv.height), d = im.data; let n = 0, k = 0;
+    for (let i = 0; i < d.length; i += 404) { n += d[i] + d[i + 1] + d[i + 2]; k += 3; }
+    if (n / k < 110) { for (let i = 0; i < d.length; i += 4) { d[i] = 255 - d[i]; d[i + 1] = 255 - d[i + 1]; d[i + 2] = 255 - d[i + 2]; } x.putImageData(im, 0, 0); }
+    return cv;
+  }
+  async function plain(src, step) {
+    const img = await loadImg(src); onStep = m => { if (m.status === 'recognizing text') step(`קורא את הצילום... ${Math.round(m.progress * 100)}%`); else if (/load|init/.test(m.status) && !worker) step('מתכונן לקריאה. בפעם הראשונה זה לוקח קצת יותר'); };
+    const w = await getWorker(), box = (x, c) => ({ text: x.text, x0: x.bbox.x0 / c.width, x1: x.bbox.x1 / c.width, y0: x.bbox.y0 / c.height, y1: x.bbox.y1 / c.height });
+    try {
+      const c = clean(light(draw(img, 2000, 0))), lines = (await w.recognize(c)).data.lines.map(l => box(l, c));
+      step('קורא את הסכום...'); clearTimeout(engIdle);
+      if (!engW) engW = await Tesseract.createWorker('eng', 1, { workerPath: LIB + 'worker.min.js', errorHandler: () => {} });
+      const k = light(draw(img, 1200, 0)), nums = (await engW.recognize(k)).data.words.filter(x => /\d/.test(x.text)).map(x => box(x, k));
+      return { lines, nums };
+    } finally { restLater(); clearTimeout(engIdle); engIdle = setTimeout(() => { if (engW) engW.terminate(); engW = null; }, 90000); }
+  }
+
   // ---------- התור של התמונות ----------
   // עומד מחוץ למסך, כי המסך מתרענן לבד גם בזמן שהמצלמה פתוחה
   const inputs = ['camera', 'gallery'].map(k => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.hidden = true; i.dataset.rdFile = k; if (k === 'camera') i.capture = 'environment'; else i.multiple = true; document.body.append(i); i.addEventListener('change', () => { const f = [...i.files]; i.value = ''; add(f); }); return i; });
@@ -242,6 +263,6 @@
     await finish(s, o, pg.length === 1 ? pg[0].id : ''); p.blur(); h.render();
   });
 
-  window.ViReady = { match, mark, add, read };
+  window.ViReady = { match, mark, add, read, plain };
   LazyApp.view('ready', screen);
 })();
