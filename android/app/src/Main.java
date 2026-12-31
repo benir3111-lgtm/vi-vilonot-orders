@@ -14,7 +14,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.service.notification.NotificationListenerService;
-import android.text.format.DateUtils;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -27,7 +26,7 @@ public class Main extends Activity {
   private final Runnable tick = new Runnable() { public void run() { paint(); ui.postDelayed(this, 2000); } };
   private String shown = "";
 
-  @Override protected void onCreate(Bundle b) { super.onCreate(b); if (b == null) link(getIntent()); }
+  @Override protected void onCreate(Bundle b) { super.onCreate(b); getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR); getWindow().setStatusBarColor(0xFFF6F5F2); if (b == null) link(getIntent()); }
   @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); link(i); }
   @Override protected void onResume() { super.onResume(); shown = ""; ui.post(tick); }
   @Override protected void onPause() { super.onPause(); ui.removeCallbacks(tick); }
@@ -67,7 +66,7 @@ public class Main extends Activity {
     text(v, "מזכיר לך מי כתב לוואטסאפ של וי וילונות ועוד לא קיבל תשובה.", 17, MUTED, false);
     boolean live = linked && access && !bad && ok > 0;
     text(v, live ? "הכול מחובר ועובד" : bad ? "החיבור לא תקף. מחברים שוב מההגדרות של וי וילונות" : "עוד לא הכול מחובר", 20, live ? GREEN : RED, true);
-    if (ok > 0) text(v, "דיווח אחרון: " + DateUtils.getRelativeTimeSpanString(ok, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS), 16, MUTED, false);
+    if (ok > 0) text(v, "דיווח אחרון: " + ago(ok), 16, MUTED, false);
     if (wait > 0) text(v, "מחכים לקליטה: " + wait, 16, MUTED, false);
 
     step(v, linked && !bad, "1. חיבור לעסק", linked ? "הטלפון מחובר לוי וילונות." : "פותחים את וי וילונות, נכנסים להגדרות, ובכרטיס הוואטסאפ לוחצים \"חיבור\".");
@@ -81,6 +80,11 @@ public class Main extends Activity {
         .setPositiveButton("ניתוק", (d, w) -> { Sender.prefs(this).edit().clear().commit(); shown = ""; paint(); }).show());
     text(v, "האפליקציה רק קוראת. היא לא שולחת הודעות, ולא קוראת קבוצות או אפליקציות אחרות.", 16, MUTED, false);
     ScrollView s = new ScrollView(this); s.setBackgroundColor(0xFFF6F5F2); s.setFillViewport(true); s.addView(v); setContentView(s);
+  }
+
+  private static String ago(long at) {
+    long m = Math.max(0, (System.currentTimeMillis() - at) / 60000);
+    return m < 1 ? "עכשיו" : m == 1 ? "לפני דקה" : m < 60 ? "לפני " + m + " דקות" : m < 120 ? "לפני שעה" : m < 1440 ? "לפני " + m / 60 + " שעות" : m < 2880 ? "אתמול" : "לפני " + m / 1440 + " ימים";
   }
 
   private void open(Intent i) { try { startActivity(i); } catch (RuntimeException e) { startActivity(new Intent(Settings.ACTION_SETTINGS)); } }
