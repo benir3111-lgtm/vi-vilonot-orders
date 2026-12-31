@@ -55,7 +55,9 @@
     }
 
     // מיילים שמחכים לתשובה (מגיעים מ-mail-script.txt)
-    T('agent_mail').forEach(b => (b.items || []).forEach(x => { const d = Math.max(0, gap(ymd(x.at) || today, today)); add('mail', `${x.id}|${x.at}`, 1, 'mail', { title: `${clean(x.from)}: ${clean(x.subject) || 'בלי נושא'}`, sub: [ago(d), clean(x.text)].filter(Boolean).join(' · '), href: `https://mail.google.com/mail/?authuser=${encodeURIComponent(b.account || '')}#all/${encodeURIComponent(x.id)}`, out: true, open: 'לפתוח ולענות' }); }));
+    // חשבונית מס של ספק (עם מספר, ולא בתוך התכתבות) לא מחכה לתשובה
+    const invoice = s => !/^(re|fwd?|השב|הועבר)\s*:/i.test(s) && /חשבונית\s*מס.*\d{4,}/.test(s);
+    T('agent_mail').forEach(b => (b.items || []).filter(x => !invoice(clean(x.subject))).forEach(x => { const d = Math.max(0, gap(ymd(x.at) || today, today)); add('mail', `${x.id}|${x.at}`, 1, 'mail', { title: `${clean(x.from)}: ${clean(x.subject) || 'בלי נושא'}`, sub: [ago(d), clean(x.text)].filter(Boolean).join(' · '), href: `https://mail.google.com/mail/?authuser=${encodeURIComponent(b.account || '')}#all/${encodeURIComponent(x.id)}`, out: true, open: 'לפתוח ולענות' }); }));
 
     // הודעות וואטסאפ שעוד לא נפתחו (מגיעות מהטלפון, supabase/wa-note.sql)
     T('agent_wa').forEach(x => {

@@ -4,7 +4,7 @@
   const h = window.LazyApp && LazyApp.helpers, C = window.APP_CONFIG || {};
   if (!h || !h.saveSettings) return;
   let tpl = '';
-  const load = async () => { if (!tpl) { const r = await fetch('mail-script.txt?v=110'); if (!r.ok) throw new Error('no script'); tpl = await r.text(); } return tpl; };
+  const load = async () => { if (!tpl) { const r = await fetch('mail-script.txt?v=111'); if (!r.ok) throw new Error('no script'); tpl = await r.text(); } return tpl; };
   const row = () => (h.rows.agent_mail || [])[0];
   const ago = at => { const m = Math.max(0, Math.round((Date.now() - new Date(at)) / 60000)); return m < 1 ? 'עכשיו' : m < 60 ? `לפני ${m} דקות` : m < 1440 ? `לפני ${Math.round(m / 60)} שעות` : `לפני ${Math.round(m / 1440)} ימים`; };
   const base = () => String(C.supabaseUrl || '').replace(/\/$/, '');
@@ -22,6 +22,15 @@
     new: async () => `${await token('waToken')} +\n{not_title}\n{notification}`,
     off: async () => `${await token('waToken')} -\n{not_title}`
   };
+  // קובץ מוכן ל-MacroDroid, באותו מבנה שהאפליקציה עצמה מייצאת. off = התראה שנסגרה
+  async function macro(off) {
+    const id = () => '-' + (1 + Math.floor(Math.random() * 8)) + Array.from({ length: 18 }, () => Math.floor(Math.random() * 10)).join('');
+    const common = { disableLogging: false, m_comment: '', m_constraintList: [], m_isDisabled: false, m_isOrCondition: false };
+    const trigger = { enableRegex: false, ignoreCase: true, m_applicationNameList: ['WhatsApp Business'], m_exactMatch: false, m_excludeApps: false, m_excludes: false, m_ignoreOngoing: true, m_option: off ? 1 : 0, m_packageNameList: ['com.whatsapp.w4b'], m_soundOption: 0, m_supressMultiples: true, m_textContent: '', matchOptionMessage: 0, matchOptionTitle: 0, separateTitleAndMessage: false, m_SIGUID: '#ID#', m_classType: 'NotificationTrigger', ...common };
+    const requestConfig = { allFilesAccessPath: '', allowAnyCertificate: false, basicAuthEnabled: false, basicAuthPassword: '', basicAuthUsername: '', blockNextAction: false, clientCertEnabled: false, clientCertKeyStoreDisplayName: '', clientCertKeyStoreUri: '', clientCertPassword: '', contentBodyDynamicFileName: '', contentBodyFileDisplayName: '', contentBodyFileUri: '', contentBodyFolderDisplayName: '', contentBodyFolderUri: '', contentBodySource: 0, contentBodyText: await WA[off ? 'off' : 'new'](), contentType: 'text/plain', followRedirects: true, headerParams: [], localFileUri: '', maxTotalDurationSeconds: 120, prettifyJson: false, proxyEnabled: false, proxyHost: '', proxyPort: 8080, proxyType: 0, queryParams: [], requestTimeOutSeconds: 30, requestType: 1, saveResponseAllFilesAccessPath: '', saveResponseFileName: '', saveResponseFolderPathDisplayName: '', saveResponseFolderPathUri: '', saveResponseType: 0, saveResponseUseAllFilesAccess: false, saveReturnCodeToVariable: false, saveReturnHeadersToVariable: false, urlToOpen: await WA.url(), useAllFilesAccess: false, useLocalFileUri: false, useStaticContentBodyFile: true };
+    const m = { aiGenerated: 0, breakpoints: [], disabledTimestamp: 0, exportedActionBlocks: [], forceEvenIfNotEnabledTimestamp: 0, isActionBlock: false, isExtra: false, isFavourite: false, lastEditedTimestamp: Date.now(), localVariables: [], localVarsAlphabetical: true, m_GUID: '#ID#', m_actionList: [{ requestConfig, m_SIGUID: '#ID#', m_classType: 'HttpRequestAction', ...common }], m_category: 'Uncategorized', m_completed: true, m_constraintList: [], m_description: '', m_descriptionOpen: false, m_enabled: true, m_excludeLog: false, m_headingColor: 0, m_isOrCondition: false, m_name: off ? 'וי וילונות 2: הודעה שנפתחה' : 'וי וילונות 1: הודעה חדשה', m_triggerList: [trigger] };
+    return JSON.stringify({ globalVariables: [], macro: m, macroExportVersion: 1 }).replace(/"#ID#"/g, id); // מספרים ארוכים מדי ל-JavaScript, לכן נכנסים כטקסט
+  }
   async function code() {
     const t = await load(), tok = await token('mailToken');
     return t.replace('__URL__', base).replace('__KEY__', () => C.supabaseKey || '').replace('__TOKEN__', () => tok);
@@ -42,10 +51,18 @@
         <p class="muted" style="margin:10px 0 0">גוגל מציג הרשאה רחבה למייל, כי אין לו הרשאה קטנה יותר לקוד כזה. הקוד עצמו רק קורא. הוא סודי, לא שולחים אותו לאף אחד.</p></details>`;
   }
   function paintWa(sec) {
-    const s = (h.rows.agent_wa_state || [])[0], b = (k, l) => `<button type="button" class="btn btn--primary btn--sm" style="margin:6px 0 10px" data-wa-copy="${k}">${h.icon('file')}${l}</button>`, en = t => `<b><bdi dir="ltr">${t}</bdi></b>`;
+    const s = (h.rows.agent_wa_state || [])[0], b = (k, l) => `<button type="button" class="btn btn--primary btn--sm" style="margin:6px 0 10px" data-wa-copy="${k}">${h.icon('file')}${l}</button>`, f = (n, l) => `<button type="button" class="btn btn--primary btn--sm" style="margin:6px 0 4px" data-wa-file="${n}">${h.icon('file')}${l}</button>`, en = t => `<b><bdi dir="ltr">${t}</bdi></b>`;
     sec.innerHTML = `<h3>חיבור לוואטסאפ של העסק</h3>
       <p class="muted">${s ? `<b style="color:var(--c-green)">מחובר.</b> הטלפון דיווח ${h.esc(ago(s.at))}. ${(h.rows.agent_wa || []).length} הודעות שעוד לא נפתחו.` : '<b style="color:var(--c-red)">עוד לא מחובר.</b> אחרי החיבור הסוכן יזכיר לך מי כתב ועוד לא קיבל תשובה. הוא רק קורא את ההתראות, ולא שולח כלום.'}</p>
       <details ${s ? '' : 'open'}><summary style="font-weight:700;cursor:pointer;padding:8px 0">${s ? 'חיבור מחדש' : 'איך מחברים (פעם אחת, מהטלפון)'}</summary>
+        <ol style="margin:0 0 14px;padding-inline-start:22px;line-height:1.7">
+          <li>מתקינים מחנות גוגל את <a href="https://play.google.com/store/apps/details?id=com.arlosoft.macrodroid" target="_blank" rel="noopener">MacroDroid</a>, ופותחים אותה פעם אחת. הגרסה החינמית מספיקה.</li>
+          <li>מורידים מכאן שני קבצים מוכנים:<br>${f(1, 'קובץ 1: הודעה חדשה')}<br>${f(2, 'קובץ 2: הודעה שנפתחה')}</li>
+          <li>לוחצים על כל קובץ שירד ובוחרים לפתוח עם MacroDroid. אם זה לא מוצע, נכנסים ב-MacroDroid ל-${en('Export/Import')}, לוחצים ${en('Import')} ובוחרים את הקובץ מההורדות.</li>
+          <li>שומרים, ומאשרים ל-MacroDroid גישה להתראות כשהטלפון מבקש.</li>
+          <li>אחרי ששני הקבצים נטענו, מוחקים אותם מההורדות. יש בהם קוד סודי.</li>
+        </ol>
+        <details><summary style="font-weight:700;cursor:pointer;padding:8px 0">הקובץ לא נטען? מחברים ידנית</summary>
         <p style="margin:6px 0"><b>חלק א: הודעה חדשה</b></p>
         <ol style="margin:0 0 14px;padding-inline-start:22px;line-height:1.7">
           <li>מתקינים מחנות גוגל את <a href="https://play.google.com/store/apps/details?id=com.arlosoft.macrodroid" target="_blank" rel="noopener">MacroDroid</a>, ופותחים. הגרסה החינמית מספיקה.</li>
@@ -60,7 +77,7 @@
         <p class="muted">כדי שהתזכורת תיעלם לבד כשפותחים את השיחה. בלי זה לוחצים "עניתי" על כל הודעה.</p>
         <ol style="margin:0 0 14px;padding-inline-start:22px;line-height:1.7">
           <li>עושים עוד אחד בדיוק אותו דבר, עם שני הבדלים: בשלב 2 בוחרים ${en('Notification Cleared')}, ובשלב 6 מדביקים את הטקסט הזה:<br>${b('off', 'העתקת הטקסט השני')}</li>
-        </ol>
+        </ol></details>
         <p class="muted" style="margin:10px 0 0">נשמרים שם השולח ותחילת ההודעה האחרונה, ל-14 יום. קבוצות לא נשמרות. כל מי שמחובר לעסק באפליקציה יכול לראות אותן. הטקסט שמעתיקים סודי, לא שולחים אותו לאף אחד.</p></details>`;
   }
   const app = document.getElementById('app');
@@ -75,8 +92,13 @@
   };
   new MutationObserver(place).observe(app, { childList: true, subtree: true }); place();
   app.addEventListener('click', async e => {
-    const b = e.target.closest('[data-mail-copy],[data-wa-copy]'); if (!b) return; b.disabled = true; const w = b.dataset.waCopy;
+    const b = e.target.closest('[data-mail-copy],[data-wa-copy],[data-wa-file]'); if (!b) return; b.disabled = true; const w = b.dataset.waCopy, n = b.dataset.waFile;
     try {
+      if (n) {
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([await macro(n === '2')], { type: 'application/octet-stream' })); a.download = `vi-whatsapp-${n}.macro`;
+        document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
+        h.toast('הקובץ ירד. עכשיו פותחים אותו עם MacroDroid'); b.disabled = false; return;
+      }
       const text = w ? await WA[w]() : await code(); let ok = false;
       try { await navigator.clipboard.writeText(text); ok = true; } catch (_) {
         const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;top:0;opacity:0'; document.body.append(ta); ta.focus({ preventScroll: true }); ta.select(); ok = document.execCommand('copy'); ta.remove();
