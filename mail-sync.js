@@ -4,7 +4,7 @@
   const h = window.LazyApp && LazyApp.helpers, C = window.APP_CONFIG || {};
   if (!h || !h.saveSettings) return;
   let tpl = '';
-  const load = async () => { if (!tpl) { const r = await fetch('mail-script.txt?v=113'); if (!r.ok) throw new Error('no script'); tpl = await r.text(); } return tpl; };
+  const load = async () => { if (!tpl) { const r = await fetch('mail-script.txt?v=114'); if (!r.ok) throw new Error('no script'); tpl = await r.text(); } return tpl; };
   const row = () => (h.rows.agent_mail || [])[0];
   const ago = at => { const m = Math.max(0, Math.round((Date.now() - new Date(at)) / 60000)); return m < 1 ? 'עכשיו' : m < 60 ? `לפני ${m} דקות` : m < 1440 ? `לפני ${Math.round(m / 60)} שעות` : `לפני ${Math.round(m / 1440)} ימים`; };
   const base = () => String(C.supabaseUrl || '').replace(/\/$/, '');
@@ -55,6 +55,16 @@
     sec.innerHTML = `<h3>חיבור לוואטסאפ של העסק</h3>
       <p class="muted">${s ? `<b style="color:var(--c-green)">מחובר.</b> הטלפון דיווח ${h.esc(ago(s.at))}. ${(h.rows.agent_wa || []).length} הודעות שעוד לא נפתחו.` : '<b style="color:var(--c-red)">עוד לא מחובר.</b> אחרי החיבור הסוכן יזכיר לך מי כתב ועוד לא קיבל תשובה. הוא רק קורא את ההתראות, ולא שולח כלום.'}</p>
       <details ${s ? '' : 'open'}><summary style="font-weight:700;cursor:pointer;padding:8px 0">${s ? 'חיבור מחדש' : 'איך מחברים (פעם אחת, מהטלפון)'}</summary>
+        <p style="margin:6px 0"><b>האפליקציה שלנו: "סוכן וואטסאפ"</b></p>
+        <p class="muted">בלי פרסומות. קוראת רק את ההתראות של וואטסאפ עסקי.</p>
+        <ol style="margin:0 0 14px;padding-inline-start:22px;line-height:1.7">
+          <li>מורידים בטלפון שיש בו וואטסאפ עסקי:<br><a class="btn btn--primary btn--sm" style="margin:6px 0 10px" href="vi-whatsapp.apk" download>${h.icon('file')}הורדת האפליקציה</a></li>
+          <li>פותחים את הקובץ שירד ומתקינים. היא לא מחנות גוגל, לכן הטלפון ישאל אם לאשר התקנה מהדפדפן. אחרי ההתקנה כדאי לבטל את האישור הזה.</li>
+          <li>חוזרים לכאן ולוחצים:<br><button type="button" class="btn btn--primary btn--sm" style="margin:6px 0 10px" data-wa-link>${h.icon('check')}חיבור הטלפון</button><br>האפליקציה נפתחת ושואלת אם לחבר. מאשרים.</li>
+          <li>באפליקציה לוחצים "לאשר גישה להתראות" ומפעילים את "סוכן וואטסאפ". אם כתוב שההגדרה מוגבלת, ההסבר מופיע שם במסך.</li>
+        </ol>
+        <details><summary style="font-weight:700;cursor:pointer;padding:8px 0">חיבור דרך MacroDroid במקום</summary>
+        <p class="muted">מספיק אחד מהם. אם עוברים לאפליקציה שלנו, מכבים את MacroDroid.</p>
         <ol style="margin:0 0 14px;padding-inline-start:22px;line-height:1.7">
           <li>מתקינים מחנות גוגל את <a href="https://play.google.com/store/apps/details?id=com.arlosoft.macrodroid" target="_blank" rel="noopener">MacroDroid</a>, ופותחים אותה פעם אחת. בגרסה החינמית לוחצים מדי כמה ימים על "ימים חינם" בתחתית המסך, אחרת היא נעצרת.</li>
           <li>מורידים מכאן שני קבצים מוכנים:<br>${f(1, 'קובץ 1: הודעה חדשה')}<br>${f(2, 'קובץ 2: הודעה שנפתחה')}</li>
@@ -62,7 +72,7 @@
           <li>שומרים, ומאשרים ל-MacroDroid גישה להתראות כשהטלפון מבקש.</li>
           <li>אחרי ששני הקבצים נטענו, מוחקים אותם מההורדות. יש בהם קוד סודי.</li>
         </ol>
-        <details><summary style="font-weight:700;cursor:pointer;padding:8px 0">הקובץ לא נטען? מחברים ידנית</summary>
+        <details><summary style="font-weight:700;cursor:pointer;padding:8px 0">קובצי MacroDroid לא נטענו? מחברים ידנית</summary>
         <p style="margin:6px 0"><b>חלק א: הודעה חדשה</b></p>
         <ol style="margin:0 0 14px;padding-inline-start:22px;line-height:1.7">
           <li>מתקינים מחנות גוגל את <a href="https://play.google.com/store/apps/details?id=com.arlosoft.macrodroid" target="_blank" rel="noopener">MacroDroid</a>, ופותחים. בגרסה החינמית לוחצים מדי כמה ימים על "ימים חינם" בתחתית המסך, אחרת היא נעצרת.</li>
@@ -77,7 +87,7 @@
         <p class="muted">כדי שהתזכורת תיעלם לבד כשפותחים את השיחה. בלי זה לוחצים "עניתי" על כל הודעה.</p>
         <ol style="margin:0 0 14px;padding-inline-start:22px;line-height:1.7">
           <li>עושים עוד אחד בדיוק אותו דבר, עם שני הבדלים: בשלב 2 בוחרים ${en('Notification Cleared')}, ובשלב 6 מדביקים את הטקסט הזה:<br>${b('off', 'העתקת הטקסט השני')}</li>
-        </ol></details>
+        </ol></details></details>
         <p class="muted" style="margin:10px 0 0">נשמרים שם השולח ותחילת ההודעה האחרונה, ל-14 יום. קבוצות לא נשמרות. כל מי שמחובר לעסק באפליקציה יכול לראות אותן. הטקסט שמעתיקים סודי, לא שולחים אותו לאף אחד.</p></details>`;
   }
   const app = document.getElementById('app');
@@ -92,8 +102,13 @@
   };
   new MutationObserver(place).observe(app, { childList: true, subtree: true }); place();
   app.addEventListener('click', async e => {
-    const b = e.target.closest('[data-mail-copy],[data-wa-copy],[data-wa-file]'); if (!b) return; b.disabled = true; const w = b.dataset.waCopy, n = b.dataset.waFile;
+    const b = e.target.closest('[data-mail-copy],[data-wa-copy],[data-wa-file],[data-wa-link]'); if (!b) return; b.disabled = true; const w = b.dataset.waCopy, n = b.dataset.waFile;
     try {
+      if (b.hasAttribute('data-wa-link')) { // הקישור נפתח רק באפליקציה שלנו, לפי השם המדויק שלה
+        const back = encodeURIComponent(location.href.split('#')[0] + '#/settings');
+        location.href = `intent://connect?k=${await token('waToken')}#Intent;scheme=viwa;package=il.co.vivilonot.wa;S.browser_fallback_url=${back};end`; h.toast('האפליקציה נפתחת. לא קרה כלום? קודם מתקינים אותה');
+        b.disabled = false; return;
+      }
       if (n) {
         const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([await macro(n === '2')], { type: 'application/octet-stream' })); a.download = `vi-whatsapp-${n}.macro`;
         document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4);
