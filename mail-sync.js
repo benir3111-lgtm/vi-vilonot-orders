@@ -4,7 +4,7 @@
   const h = window.LazyApp && LazyApp.helpers, C = window.APP_CONFIG || {};
   if (!h || !h.saveSettings) return;
   let tpl = '';
-  const load = async () => { if (!tpl) { const r = await fetch('mail-script.txt?v=112'); if (!r.ok) throw new Error('no script'); tpl = await r.text(); } return tpl; };
+  const load = async () => { if (!tpl) { const r = await fetch('mail-script.txt?v=113'); if (!r.ok) throw new Error('no script'); tpl = await r.text(); } return tpl; };
   const row = () => (h.rows.agent_mail || [])[0];
   const ago = at => { const m = Math.max(0, Math.round((Date.now() - new Date(at)) / 60000)); return m < 1 ? 'עכשיו' : m < 60 ? `לפני ${m} דקות` : m < 1440 ? `לפני ${Math.round(m / 60)} שעות` : `לפני ${Math.round(m / 1440)} ימים`; };
   const base = () => String(C.supabaseUrl || '').replace(/\/$/, '');
@@ -56,7 +56,7 @@
       <p class="muted">${s ? `<b style="color:var(--c-green)">מחובר.</b> הטלפון דיווח ${h.esc(ago(s.at))}. ${(h.rows.agent_wa || []).length} הודעות שעוד לא נפתחו.` : '<b style="color:var(--c-red)">עוד לא מחובר.</b> אחרי החיבור הסוכן יזכיר לך מי כתב ועוד לא קיבל תשובה. הוא רק קורא את ההתראות, ולא שולח כלום.'}</p>
       <details ${s ? '' : 'open'}><summary style="font-weight:700;cursor:pointer;padding:8px 0">${s ? 'חיבור מחדש' : 'איך מחברים (פעם אחת, מהטלפון)'}</summary>
         <ol style="margin:0 0 14px;padding-inline-start:22px;line-height:1.7">
-          <li>מתקינים מחנות גוגל את <a href="https://play.google.com/store/apps/details?id=com.arlosoft.macrodroid" target="_blank" rel="noopener">MacroDroid</a>, ופותחים אותה פעם אחת. הגרסה החינמית מספיקה.</li>
+          <li>מתקינים מחנות גוגל את <a href="https://play.google.com/store/apps/details?id=com.arlosoft.macrodroid" target="_blank" rel="noopener">MacroDroid</a>, ופותחים אותה פעם אחת. בגרסה החינמית לוחצים מדי כמה ימים על "ימים חינם" בתחתית המסך, אחרת היא נעצרת.</li>
           <li>מורידים מכאן שני קבצים מוכנים:<br>${f(1, 'קובץ 1: הודעה חדשה')}<br>${f(2, 'קובץ 2: הודעה שנפתחה')}</li>
           <li>ב-MacroDroid, במסך הבית, לוחצים על המשבצת הכתומה <b>ייצוא/ייבוא</b>, בוחרים בייבוא, ובוחרים את הקובץ מההורדות. כך עם כל אחד משני הקבצים.</li>
           <li>שומרים, ומאשרים ל-MacroDroid גישה להתראות כשהטלפון מבקש.</li>
@@ -65,7 +65,7 @@
         <details><summary style="font-weight:700;cursor:pointer;padding:8px 0">הקובץ לא נטען? מחברים ידנית</summary>
         <p style="margin:6px 0"><b>חלק א: הודעה חדשה</b></p>
         <ol style="margin:0 0 14px;padding-inline-start:22px;line-height:1.7">
-          <li>מתקינים מחנות גוגל את <a href="https://play.google.com/store/apps/details?id=com.arlosoft.macrodroid" target="_blank" rel="noopener">MacroDroid</a>, ופותחים. הגרסה החינמית מספיקה.</li>
+          <li>מתקינים מחנות גוגל את <a href="https://play.google.com/store/apps/details?id=com.arlosoft.macrodroid" target="_blank" rel="noopener">MacroDroid</a>, ופותחים. בגרסה החינמית לוחצים מדי כמה ימים על "ימים חינם" בתחתית המסך, אחרת היא נעצרת.</li>
           <li>לוחצים ${en('Add Macro')}. במשבצת ${en('Triggers')} לוחצים על הפלוס, מחפשים ${en('Notification')}, ובוחרים ${en('Notification Received')}.</li>
           <li>בוחרים ${en('Select Applications')}, מסמנים רק את WhatsApp Business, ואז ${en('Any text')}. הטלפון יבקש גישה להתראות, ואתה מאשר ל-MacroDroid.</li>
           <li>במשבצת ${en('Actions')} לוחצים על הפלוס, מחפשים ${en('HTTP Request')}, ובוחרים למעלה ${en('POST')}.</li>
