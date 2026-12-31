@@ -4,7 +4,7 @@
   const h = window.LazyApp && LazyApp.helpers, C = window.APP_CONFIG || {};
   if (!h || !h.saveSettings) return;
   let tpl = '';
-  const load = async () => { if (!tpl) { const r = await fetch('mail-script.txt?v=114'); if (!r.ok) throw new Error('no script'); tpl = await r.text(); } return tpl; };
+  const load = async () => { if (!tpl) { const r = await fetch('mail-script.txt?v=115'); if (!r.ok) throw new Error('no script'); tpl = await r.text(); } return tpl; };
   const row = () => (h.rows.agent_mail || [])[0];
   const ago = at => { const m = Math.max(0, Math.round((Date.now() - new Date(at)) / 60000)); return m < 1 ? 'עכשיו' : m < 60 ? `לפני ${m} דקות` : m < 1440 ? `לפני ${Math.round(m / 60)} שעות` : `לפני ${Math.round(m / 1440)} ימים`; };
   const base = () => String(C.supabaseUrl || '').replace(/\/$/, '');
@@ -22,6 +22,8 @@
     new: async () => `${await token('waToken')} +\n{not_title}\n{notification}`,
     off: async () => `${await token('waToken')} -\n{not_title}`
   };
+  // נפתח רק באפליקציה שלנו, לפי השם המדויק שלה
+  const deep = tok => `intent://connect?k=${tok}#Intent;scheme=viwa;package=il.co.vivilonot.wa;S.browser_fallback_url=${encodeURIComponent(location.href.split('#')[0] + '#/settings')};end`;
   // קובץ מוכן ל-MacroDroid, באותו מבנה שהאפליקציה עצמה מייצאת. off = התראה שנסגרה
   async function macro(off) {
     const id = () => '-' + (1 + Math.floor(Math.random() * 8)) + Array.from({ length: 18 }, () => Math.floor(Math.random() * 10)).join('');
@@ -60,7 +62,7 @@
         <ol style="margin:0 0 14px;padding-inline-start:22px;line-height:1.7">
           <li>מורידים בטלפון שיש בו וואטסאפ עסקי:<br><a class="btn btn--primary btn--sm" style="margin:6px 0 10px" href="vi-whatsapp.apk" download>${h.icon('file')}הורדת האפליקציה</a></li>
           <li>פותחים את הקובץ שירד ומתקינים. היא לא מחנות גוגל, לכן הטלפון ישאל אם לאשר התקנה מהדפדפן. אחרי ההתקנה כדאי לבטל את האישור הזה.</li>
-          <li>חוזרים לכאן ולוחצים:<br><button type="button" class="btn btn--primary btn--sm" style="margin:6px 0 10px" data-wa-link>${h.icon('check')}חיבור הטלפון</button><br>האפליקציה נפתחת ושואלת אם לחבר. מאשרים.</li>
+          <li>חוזרים לכאן ולוחצים:<br>${h.settings.waToken ? `<a class="btn btn--primary btn--sm" style="margin:6px 0 10px" href="${h.esc(deep(h.settings.waToken))}">${h.icon('check')}חיבור הטלפון</a>` : `<button type="button" class="btn btn--primary btn--sm" style="margin:6px 0 10px" data-wa-link>${h.icon('check')}חיבור הטלפון</button>`}<br>האפליקציה נפתחת ושואלת אם לחבר. מאשרים.</li>
           <li>באפליקציה לוחצים "לאשר גישה להתראות" ומפעילים את "סוכן וואטסאפ". אם כתוב שההגדרה מוגבלת, ההסבר מופיע שם במסך.</li>
         </ol>
         <details><summary style="font-weight:700;cursor:pointer;padding:8px 0">חיבור דרך MacroDroid במקום</summary>
@@ -104,9 +106,8 @@
   app.addEventListener('click', async e => {
     const b = e.target.closest('[data-mail-copy],[data-wa-copy],[data-wa-file],[data-wa-link]'); if (!b) return; b.disabled = true; const w = b.dataset.waCopy, n = b.dataset.waFile;
     try {
-      if (b.hasAttribute('data-wa-link')) { // הקישור נפתח רק באפליקציה שלנו, לפי השם המדויק שלה
-        const back = encodeURIComponent(location.href.split('#')[0] + '#/settings');
-        location.href = `intent://connect?k=${await token('waToken')}#Intent;scheme=viwa;package=il.co.vivilonot.wa;S.browser_fallback_url=${back};end`; h.toast('האפליקציה נפתחת. לא קרה כלום? קודם מתקינים אותה');
+      if (b.hasAttribute('data-wa-link')) {
+        location.href = deep(await token('waToken')); h.toast('האפליקציה נפתחת. לא קרה כלום? קודם מתקינים אותה');
         b.disabled = false; return;
       }
       if (n) {
