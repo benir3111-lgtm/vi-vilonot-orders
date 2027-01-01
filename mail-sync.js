@@ -4,7 +4,7 @@
   const h = window.LazyApp && LazyApp.helpers, C = window.APP_CONFIG || {};
   if (!h || !h.saveSettings) return;
   let tpl = '';
-  const load = async () => { if (!tpl) { const r = await fetch('mail-script.txt?v=119'); if (!r.ok) throw new Error('no script'); tpl = await r.text(); } return tpl; };
+  const load = async () => { if (!tpl) { const r = await fetch('mail-script.txt?v=120'); if (!r.ok) throw new Error('no script'); tpl = await r.text(); } return tpl; };
   const row = () => (h.rows.agent_mail || [])[0];
   const ago = at => { const m = Math.max(0, Math.round((Date.now() - new Date(at)) / 60000)); return m < 1 ? 'עכשיו' : m < 60 ? `לפני ${m} דקות` : m < 1440 ? `לפני ${Math.round(m / 60)} שעות` : `לפני ${Math.round(m / 1440)} ימים`; };
   const base = () => String(C.supabaseUrl || '').replace(/\/$/, '');
@@ -53,7 +53,7 @@
   function paintWa(sec) {
     const s = (h.rows.agent_wa_state || [])[0], b = (k, l) => `<button type="button" class="btn btn--primary btn--sm" style="margin:6px 0 10px" data-wa-copy="${k}">${h.icon('file')}${l}</button>`, f = (n, l) => `<button type="button" class="btn btn--primary btn--sm" style="margin:6px 0 4px" data-wa-file="${n}">${h.icon('file')}${l}</button>`, en = t => `<b><bdi dir="ltr">${t}</bdi></b>`;
     sec.innerHTML = `<h3>חיבור לוואטסאפ של העסק</h3>
-      <p class="muted">${s ? `<b style="color:var(--c-green)">מחובר.</b> הטלפון דיווח ${h.esc(ago(s.at))}. ${(h.rows.agent_wa || []).length} הודעות שעוד לא נפתחו.` : '<b style="color:var(--c-red)">עוד לא מחובר.</b> אחרי החיבור הסוכן יזכיר לך מי כתב ועוד לא קיבל תשובה. הוא רק קורא את ההתראות, ולא שולח כלום.'}</p>
+      <p class="muted">${s ? `<b style="color:var(--c-green)">מחובר.</b> הטלפון דיווח ${h.esc(ago(s.at))}. ${(h.rows.agent_wa || []).length} הודעות על וילונות שעוד לא נפתחו.` : '<b style="color:var(--c-red)">עוד לא מחובר.</b> אחרי החיבור הסוכן יזכיר לך מי כתב ועוד לא קיבל תשובה. הוא רק קורא את ההתראות, ולא שולח כלום.'}</p>
       <details ${s ? '' : 'open'}><summary style="font-weight:700;cursor:pointer;padding:8px 0">${s ? 'חיבור מחדש' : 'איך מחברים (פעם אחת, מהטלפון)'}</summary>
         <ol style="margin:0 0 14px;padding-inline-start:22px;line-height:1.7">
           <li>מתקינים מחנות גוגל את <a href="https://play.google.com/store/apps/details?id=com.arlosoft.macrodroid" target="_blank" rel="noopener">MacroDroid</a>, ופותחים אותה פעם אחת. בגרסה החינמית לוחצים מדי כמה ימים על "ימים חינם" בתחתית המסך, אחרת היא נעצרת.</li>
@@ -78,7 +78,7 @@
         <ol style="margin:0 0 14px;padding-inline-start:22px;line-height:1.7">
           <li>עושים עוד אחד בדיוק אותו דבר, עם שני הבדלים: בשלב 2 בוחרים ${en('Notification Cleared')}, ובשלב 6 מדביקים את הטקסט הזה:<br>${b('off', 'העתקת הטקסט השני')}</li>
         </ol></details>
-        <p class="muted" style="margin:10px 0 0">נשמרים שם השולח ותחילת ההודעה האחרונה, ל-14 יום. קבוצות לא נשמרות. כל מי שמחובר לעסק באפליקציה יכול לראות אותן. הטקסט שמעתיקים סודי, לא שולחים אותו לאף אחד.</p></details>`;
+        <p class="muted" style="margin:10px 0 0">נשמרים שם השולח ותחילת ההודעה האחרונה, ל-14 יום. נכנסות רק הודעות שקשורות לווילונות: לקוח או ספק שרשום כאן, או הודעה על וילון, מדידה, התקנה או מחיר. הודעות פרטיות וקבוצות לא נשמרות. כל מי שמחובר לעסק באפליקציה יכול לראות אותן. הטקסט שמעתיקים סודי, לא שולחים אותו לאף אחד.</p></details>`;
   }
   const app = document.getElementById('app');
   const place = () => {
