@@ -4,7 +4,7 @@
   const h = window.LazyApp && LazyApp.helpers, C = window.APP_CONFIG || {};
   if (!h || !h.saveSettings) return;
   let tpl = '';
-  const load = async () => { if (!tpl) { const r = await fetch('sheet-script.txt?v=116'); if (!r.ok) throw new Error('no script'); tpl = await r.text(); } return tpl; };
+  const load = async () => { if (!tpl) { const r = await fetch('sheet-script.txt?v=117'); if (!r.ok) throw new Error('no script'); tpl = await r.text(); } return tpl; };
   const status = () => (h.rows.sheet_sync || [])[0];
   function ago(at) { const m = Math.max(0, Math.round((Date.now() - new Date(at)) / 60000)); return m < 1 ? 'עכשיו' : m < 60 ? `לפני ${m} דקות` : m < 1440 ? `לפני ${Math.round(m / 60)} שעות` : `לפני ${Math.round(m / 1440)} ימים`; }
   async function code() {
@@ -24,7 +24,7 @@
       <details ${s ? '' : 'open'}><summary style="font-weight:700;cursor:pointer;padding:8px 0">${s ? 'חיבור מחדש' : 'איך מחברים (פעם אחת, מהמחשב)'}</summary>
         <ol style="margin:8px 0 14px;padding-inline-start:22px;line-height:1.7">
           <li>לוחצים כאן על "העתקת הקוד".</li>
-          <li>פותחים את הגיליון, ובתפריט: תוספים (Extensions) ואז Apps Script.</li>
+          <li>פותחים את הגיליון של השנה (2027), ובתפריט: תוספים (Extensions) ואז Apps Script.</li>
           <li>מוחקים את מה שכתוב שם, מדביקים, ולוחצים על סמל השמירה.</li>
           <li>למעלה בוחרים connect ולוחצים "הפעלה" (Run).</li>
           <li>גוגל מבקש אישור: בוחרים את החשבון שלך ומאשרים. אם כתוב "Google hasn't verified this app", זה בגלל שהקוד פרטי שלך: לוחצים Advanced, ואז Go to, ומאשרים.</li>

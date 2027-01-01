@@ -3,6 +3,7 @@
  * וי וילונות: מעביר כל שינוי מהאפליקציה לגיליון הזה, כל 5 דקות:
  * הזמנה חדשה, כמה שולם, מחיר, עיר, סוג בד, עלות תפירה ובד, ותשלומים לספקים עם התאריך.
  * וגם: מאתר כתובות וזמני נסיעה בגוגל מאפ לסידור המסלול של ההתקנות.
+ * כל גיליון מקבל רק את השנה שכתובה בשם הקובץ שלו (למשל 2027).
  * לא מוחק שורות, ולא נוגע במה ששינית בגיליון בעצמך. הצעות מחיר נכנסות רק כשהן הופכות להזמנה.
  * להפעלה: בוחרים למעלה "connect" ולוחצים "הפעלה".
  */
@@ -52,9 +53,9 @@ function viSync() {
     });
     var feed = JSON.parse(res.getContentText());
     if (!feed || !feed.orders) throw new Error('הקוד לא תקף. מעתיקים אותו שוב מההגדרות באפליקציה');
-    var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0], seen = JSON.parse(props.getProperty('viSeen') || '[]');
+    var book = SpreadsheetApp.getActiveSpreadsheet(), sheet = book.getSheets()[0], year = viYear(book.getName()), seen = JSON.parse(props.getProperty('viSeen') || '[]');
     var rep;
-    try { rep = viApply(sheet, feed.orders, seen); rep.pays = viPays(sheet, feed.pays || []); }
+    try { rep = viApply(sheet, feed.orders, seen, year); rep.pays = viPays(sheet, feed.pays || [], year); }
     finally { props.setProperty('viSeen', JSON.stringify(seen.slice(-700))); }
     props.setProperty('viReport', JSON.stringify(rep));
   } finally { lock.releaseLock(); }
@@ -62,12 +63,14 @@ function viSync() {
 
 var VI_FROM = '2026-12-30T19:10:00Z'; // עד הרגע הזה הגיליון סונכרן ביד. הזמנה ישנה יותר שאין לה שורה לא תתווסף לבד
 var VI_HEB = ['טבת', 'שבט', 'אדר', 'ניסן', 'אייר', 'סיוון', 'תמוז', 'אב', 'אלול', 'תשרי', 'חשוון', 'כסלו'];
+// 2027 היא שנה מעוברת, אז החודשים העבריים זזים
+var VI_HEB_2027 = ['טבת', 'שבט אדר א', 'אדר ב', 'ניסן', 'אייר', 'סיוון', 'תמוז', 'אב', 'אלול', 'תשרי', 'חשוון', 'כסלו'];
 var VI_GREG = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 // שאר העמודות: שם הכותרת, השדה באפליקציה, והאם זה מספר
 var VI_COLS = [['סוג בד', 'fabric'], ['קניה פאדי', 'fadi', 1], ['קניה אלי', 'eli', 1], ['קניה מרסל', 'marcel', 1], ['מכירה', 'price', 1], ['איזור עיר', 'city']];
 
 // seen: הזמנות שכבר היו בגיליון. אם מחקת שורה, היא לא תחזור
-function viApply(sheet, orders, seen) {
+function viApply(sheet, orders, seen, year) {
   var values = sheet.getDataRange().getDisplayValues();
   var head = values[0].map(function (x) { return String(x).trim(); });
   var cName = head.indexOf('שם'), cPrice = head.indexOf('מכירה'), cPaid = head.indexOf('שולם');
@@ -91,6 +94,7 @@ function viApply(sheet, orders, seen) {
   orders.forEach(function (o) {
     var l = links[o.id];
     if (l) { plan.push([o, l]); return; }
+    if (year && String(o.month || '').slice(0, 4) !== year) return; // הזמנה של שנה אחרת
     var hits = [], near = [], empty = [];
     for (var i = from; i < values.length; i++) {
       if (taken[i] || viIsMonth(values[i], cName, cPrice) || !viSame(values[i][cName], o.name)) continue;
@@ -99,7 +103,7 @@ function viApply(sheet, orders, seen) {
     }
     if (!hits.length && !near.length && empty.length === 1) hits = empty; // שורה שכתוב בה רק השם
     if (o.quote && !hits.length) return; // הצעת מחיר עוד לא נכנסת
-    if (first && !hits.length && new Date(o.created_at) < new Date(VI_FROM)) seen.push(key(o));
+    if (first && !hits.length && !(year > '2026') && new Date(o.created_at) < new Date(VI_FROM)) seen.push(key(o));
     plan.push([o, hits.length === 1 ? { i: hits[0] } : null, !hits.length && !near.length && seen.indexOf(key(o)) < 0]);
   });
   // אם שתי הזמנות מתאימות לאותה שורה, לא מנחשים
@@ -151,18 +155,19 @@ function viNewRow(sheet, values, cName, cPrice, o) {
   }
   var sample = last !== headRow ? last : last - 1, m = +String(o.month || '').slice(5, 7) - 1;
   var cur = headRow ? VI_GREG.indexOf(String(values[headRow][cName]).trim().split(/\s+/)[0].replace('פבואר', 'פברואר')) : -1, ahead = (m - cur + 12) % 12;
-  if (m >= 0 && cur >= 0 && ahead > 0 && ahead < 4) put(VI_GREG[m] + ' ' + VI_HEB[m], headRow);
+  if (m >= 0 && cur >= 0 && ahead > 0 && ahead < 4) put(VI_GREG[m] + ' ' + (String(o.month).slice(0, 4) === '2027' ? VI_HEB_2027 : VI_HEB)[m], headRow);
   return put(o.name, sample > 0 ? sample : 0);
 }
 
 // תשלומים לספקים: המספר נשאר מספר, והתאריך מוצג לידו
-function viPays(sheet, pays) {
+function viPays(sheet, pays, year) {
   var values = sheet.getDataRange().getDisplayValues(), head = values[0].map(function (x) { return String(x).trim(); }), links = {}, n = 0;
   sheet.createDeveloperMetadataFinder().withKey('viPay').find().forEach(function (m) {
     var row = m.getLocation().getRow(); if (row) { var v = JSON.parse(m.getValue()); links[v.id] = { meta: m, v: v, row: row.getRow() }; }
   });
   pays.forEach(function (p) {
     var c = head.indexOf({ fadi: 'תשלום פאדי', eli: 'תשלום אלי', marcel: 'תשלום מרסל' }[p.who]); if (c < 0 || !(p.amount > 0)) return;
+    if (year && !links[p.id] && String(p.date || '').slice(0, 4) !== year) return; // תשלום של שנה אחרת
     var d = /^\d{4}-(\d\d)-(\d\d)/.exec(p.date || ''), day = d ? +d[2] + '.' + +d[1] : '', l = links[p.id], row;
     if (l) {
       if (l.v.a === p.amount && l.v.d === day) return;
@@ -181,6 +186,7 @@ function viPays(sheet, pays) {
   return n;
 }
 
+function viYear(name) { return (/20\d\d/.exec(String(name || '')) || [''])[0]; }
 function viIsMonth(r, cName, cPrice) { return VI_MONTHS.indexOf(String(r[cName]).trim().split(/\s+/)[0]) >= 0 && !viNum(r[cPrice]); }
 function viNum(s) { return parseFloat(String(s == null ? '' : s).replace(/[^\d.]/g, '')) || 0; }
 // כמה כבר רשום ששולם: "שולם 500", "שולם 3500+4000", "✅️"
