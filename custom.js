@@ -69,17 +69,21 @@
   const isOpening = p => /^יתר/.test(String(p.what || '').trim());
   const paysOf = s => rows('supplierPayments').filter(p => p.supplier === s.id).sort((a, b) => isOpening(a) - isOpening(b) || String(b.date || '').localeCompare(String(a.date || '')));
   const lastPay = s => { const p = paysOf(s).find(x => !isOpening(x)); return p ? `<br>תשלום אחרון: <span class="ltr">${h.esc(m$(p.amount))}</span> · ${payDay(p.date)}` : ''; };
-  const payList = s => { const l = paysOf(s); return l.length ? `<h3 style="margin:18px 0 8px">מה שילמת, ומתי</h3><div class="list" style="margin:0;padding:0">${l.map(p => `<a class="item" href="#/t/supplierPayments/${h.esc(p.id)}"><span class="item__main"><b>${isOpening(p) ? 'יתרה קודמת' : 'שולם ב-' + payDay(p.date)}</b><small>${h.esc([p.method, p.what].filter(Boolean).join(' · '))}</small></span><span class="item__end"><span class="money ltr">${h.esc(m$(p.amount))}</span></span></a>`).join('')}</div>` : ''; };
+  const payList = s => { const l = paysOf(s); return l.length ? `<h3 style="margin:18px 0 8px">מה שילמת, ומתי</h3><div class="list" style="margin:0;padding:0">${l.map(p => `<a class="item" href="#/t/supplierPayments/${h.esc(p.id)}"><span class="item__main"><b>${isOpening(p) ? 'יתרה קודמת' : (p.date ? 'שולם ב-' + payDay(p.date) : 'שולם, בלי תאריך')}</b><small>${h.esc([p.method, p.what].filter(Boolean).join(' · '))}</small></span><span class="item__end"><span class="money ltr">${h.esc(m$(p.amount))}</span></span></a>`).join('')}</div>` : ''; };
   const isoToday = () => { const d = new Date(), z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}`; };
   const two = (now, next) => `<span class="vi-two"><span class="now"><b class="ltr">${h.esc(m$(now))}</b><small>התקבל</small></span><span><b class="ltr">${h.esc(m$(next))}</b><small>הזמנות חדשות</small></span></span>`;
+  // חודש של שנה שנסגרה: הסכומים מהגיליון שמורים בענן (טבלת year_close), כי ההזמנות עצמן לא באפליקציה
+  const closedYear = y => rows('year_close').find(c => +c.year === y);
   function monthStats(y, m) {
+    const c = ((closedYear(y) || {}).months || [])[m];
+    if (c) return { orders: [], count: c[0], sales: c[1], cost: c[2], general: 0, profit: c[1] - c[2], closed: true };
     const orders = rows('orders').filter(o => confirmed(o) && sameMonth(when(o, 'orderDate'), y, m));
     const sales = sum(orders, 'price');
     // דפים לפאדי שלא מחוברים למכירה נספרים לפי התאריך של הדף
     const sold = id => rows('orders').some(o => o.id === id && confirmed(o));
     const cost = sum(orders, costOf) + sum(fadiPages().filter(p => !sold(p.orderId) && sameMonth(when(p, 'date'), y, m)), 'cost');
     const general = sum(rows('purchases').filter(p => p.general && !p.order && sameMonth(when(p, 'date'), y, m)), 'amount');
-    return { orders, sales, cost: cost + general, general, profit: sales - cost - general };
+    return { orders, count: orders.length, sales, cost: cost + general, general, profit: sales - cost - general };
   }
   const late = () => rows('orders').filter(o => !isRacheli(o) && ['בתפירה', 'מוכן להתקנה'].includes(o.status) && daysAgo(when(o, 'orderDate')) > LATE_DAYS);
 
@@ -157,11 +161,12 @@
         <b style="flex:1;text-align:center;font-size:18px">${MONTHS[m]} ${y}<br><small class="muted" style="font-size:15px;font-weight:500">${hebMonths(y, m)}</small></b>
         ${off < 0 ? `<a class="chip-btn" href="#/x/money?m=${off + 1}" aria-label="חודש הבא" style="transform:scaleX(-1)">${h.icon('back')}</a>` : '<span style="width:48px"></span>'}
       </div>
+      <div style="padding:0 20px 14px"><a class="btn btn--ghost btn--sm" style="width:100%;max-width:420px;margin:0 auto;display:flex" href="#/x/year?y=${y}">סיכום שנת ${y}</a></div>
       <div class="kpis">
         <div class="kpi"><b class="ltr">${m$(s.profit)}</b><span>רווח החודש</span></div>
-        <div class="kpi"><b class="ltr" style="font-size:22px">${m$(s.sales)}</b><span>מכירות</span></div>
-        <div class="kpi"><b class="ltr" style="font-size:22px">${m$(s.cost)}</b><span>קניות מספקים</span></div>
-        <div class="kpi"><b style="font-size:22px">${s.orders.length}</b><span>הזמנות שנסגרו</span></div>
+        <div class="kpi"><b class="ltr" style="font-size:18px">${m$(s.sales)}</b><span>מכירות</span></div>
+        <div class="kpi"><b class="ltr" style="font-size:18px">${m$(s.cost)}</b><span>קניות מספקים</span></div>
+        <div class="kpi"><b style="font-size:18px">${s.count}</b><span>הזמנות שנסגרו</span></div>
       </div>
 
       <section class="section"><div class="section__head"><h2>לקוחות שעוד חייבים לך · <span class="ltr">${m$(sum(owed, leftOf))}</span></h2></div>
@@ -179,9 +184,39 @@
 
       <section class="section"><div class="section__head"><h2>12 החודשים האחרונים</h2></div>
         <div class="list">${history.map(r => `<a class="item" href="#/x/money?m=${-history.indexOf(r)}">
-          <span class="item__main"><b>${MONTHS[r.d.getMonth()]} ${r.d.getFullYear()} · ${hebMonths(r.d.getFullYear(), r.d.getMonth())}</b><small>${r.orders.length} הזמנות · מכירות <span class="ltr">${h.esc(m$(r.sales))}</span></small></span>
+          <span class="item__main"><b>${MONTHS[r.d.getMonth()]} ${r.d.getFullYear()} · ${hebMonths(r.d.getFullYear(), r.d.getMonth())}</b><small>${r.count} הזמנות · מכירות <span class="ltr">${h.esc(m$(r.sales))}</span></small></span>
           <span class="item__end"><span class="money ltr">${h.esc(m$(r.profit))}</span><small>רווח</small></span></a>`).join('')}</div></section>
-      <p class="muted" style="padding:0 20px 120px">החודש נקבע לפי תאריך ההזמנה. נספרות הזמנות שהלקוח שילם עליהן מקדמה, או שהגיעו לתפירה. הרווח הוא המכירות פחות הקניות מספקים והמחירים של הדפים מהמתפרה.${s.general ? ` החודש נכללות גם הוצאות כלליות, כמו אביזרים: <span class="ltr">${m$(s.general)}</span>.` : ''}</p>`;
+      <p class="muted" style="padding:0 20px 120px">${s.closed ? 'הסכומים של החודש הזה הם מהגיליון, אחרי סגירת השנה. ' : ''}החודש נקבע לפי תאריך ההזמנה. נספרות הזמנות שהלקוח שילם עליהן מקדמה, או שהגיעו לתפירה. הרווח הוא המכירות פחות הקניות מספקים והמחירים של הדפים מהמתפרה.${s.general ? ` החודש נכללות גם הוצאות כלליות, כמו אביזרים: <span class="ltr">${m$(s.general)}</span>.` : ''}</p>`;
+  });
+
+  // ---------- סיכום שנה ----------
+  LazyApp.view('year', params => {
+    const now = new Date(), FIRST = 2026, y = Math.min(now.getFullYear(), Math.max(FIRST, parseInt(params.get('y'), 10) || now.getFullYear()));
+    const last = y === now.getFullYear() ? now.getMonth() : 11, shut = y < now.getFullYear();
+    const list = Array.from({ length: last + 1 }, (_, m) => ({ m, ...monthStats(y, m) }));
+    const t = k => sum(list, k), top = Math.max(1, ...list.map(x => x.sales)), best = list.slice().sort((a, b) => b.profit - a.profit)[0];
+    const open = rows('orders').filter(o => confirmed(o) && leftOf(o) > 0 && when(o, 'orderDate').getFullYear() === y).sort((a, b) => leftOf(b) - leftOf(a));
+    const back = m => (y - now.getFullYear()) * 12 + m - now.getMonth();
+    return `<style>.vi-bar{display:block;height:8px;border-radius:4px;background:var(--line);margin-top:8px;overflow:hidden}.vi-bar i{display:block;height:100%;background:var(--accent);border-radius:4px}</style>
+      ${h.top('סיכום שנה', shut ? 'השנה נסגרה' : 'השנה הנוכחית')}
+      <div class="chips" style="align-items:center">
+        ${y > FIRST ? `<a class="chip-btn" href="#/x/year?y=${y - 1}" aria-label="שנה קודמת">${h.icon('back')}</a>` : '<span style="width:48px"></span>'}
+        <b style="flex:1;text-align:center;font-size:22px">${y}</b>
+        ${shut ? `<a class="chip-btn" href="#/x/year?y=${y + 1}" aria-label="שנה הבאה" style="transform:scaleX(-1)">${h.icon('back')}</a>` : '<span style="width:48px"></span>'}
+      </div>
+      <div class="kpis">
+        <div class="kpi"><b class="ltr" style="font-size:24px">${m$(t('profit'))}</b><span>רווח השנה</span></div>
+        <div class="kpi"><b class="ltr" style="font-size:18px">${m$(t('sales'))}</b><span>מכירות</span></div>
+        <div class="kpi"><b class="ltr" style="font-size:18px">${m$(t('cost'))}</b><span>קניות מספקים</span></div>
+        <div class="kpi"><b style="font-size:18px">${t('count')}</b><span>הזמנות</span></div>
+      </div>
+      ${best && best.profit > 0 ? `<p class="muted" style="padding:12px 20px 0">החודש הכי חזק: <b>${MONTHS[best.m]}</b>, רווח <span class="ltr">${m$(best.profit)}</span><br>ממוצע להזמנה: <span class="ltr">${m$(Math.round(t('sales') / Math.max(1, t('count'))))}</span></p>` : '<p class="muted" style="padding:12px 20px 0">השנה רק התחילה. הסכומים יתמלאו לבד עם ההזמנות הראשונות.</p>'}
+      <section class="section"><div class="section__head"><h2>חודש אחרי חודש</h2></div>
+        <div class="list">${list.map(x => `<a class="item" href="#/x/money?m=${back(x.m)}"><span class="item__main"><b>${MONTHS[x.m]}</b><small>${x.count} הזמנות · מכירות <span class="ltr">${h.esc(m$(x.sales))}</span></small><span class="vi-bar"><i style="width:${Math.round(x.sales / top * 100)}%"></i></span></span>
+          <span class="item__end"><span class="money ltr">${h.esc(m$(x.profit))}</span><small>רווח</small></span></a>`).join('')}</div></section>
+      <section class="section"><div class="section__head"><h2>עוד לא שולם על הזמנות ${y} · <span class="ltr">${m$(sum(open, leftOf))}</span></h2></div>
+        <div class="list">${open.length ? open.map(o => `<a class="item" href="#/t/orders/${h.esc(o.id)}"><span class="item__main"><b>${h.esc((custOf(o) || {}).name || '')}</b><small>${h.esc(o.status)}</small></span><span class="item__end"><span class="money ltr">${h.esc(m$(leftOf(o)))}</span></span></a>`).join('') : '<div class="empty"><b>אין חובות פתוחים</b>אין הזמנה מהשנה הזאת שמחכה לתשלום.</div>'}</div></section>
+      <p class="muted" style="padding:0 20px 120px">${closedYear(y) ? `ינואר עד ${MONTHS[closedYear(y).months.length - 1]}: הסכומים מהגיליון. ${MONTHS[closedYear(y).months.length] || ''} מתעדכן לפי ההזמנות באפליקציה. חובות ישנים יותר מופיעים בגיליון, בלשונית "סיכום ${y}". ` : ''}הזמנה נספרת בשנה שבה היא נרשמה, גם אם התשלום הגיע אחר כך.</p>`;
   });
 
   // ---------- תוספות למסכים של המנוע ----------
